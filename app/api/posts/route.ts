@@ -307,8 +307,16 @@ export async function POST(request: Request): Promise<Response> {
           : {}),
         sort_order: index,
       }));
-      const { error: mediaError } = await serviceClient.from("post_media").insert(rows);
+      const { data: persistedMedia, error: mediaError } = await serviceClient
+        .from("post_media")
+        .insert(rows)
+        .select("post_id, media_url")
+        .returns<Array<{ post_id: string; media_url: string }>>();
       if (mediaError) throw new Error(mediaError.message);
+      const persistedUrls = new Set((persistedMedia ?? []).map((item) => item.media_url));
+      if (media.some((item) => !persistedUrls.has(item.url))) {
+        throw new Error("Not all uploaded media could be saved with the gist.");
+      }
     }
 
     if (poll) {

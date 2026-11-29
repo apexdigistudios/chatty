@@ -15,6 +15,7 @@ import { hasActiveVerification } from "@/lib/verification";
 import { isVideoUrl } from "@/lib/video";
 import { isPostPromoted } from "@/lib/promotions";
 import { fetchPollsForPosts } from "@/services/pollsService";
+import { isPostPollExpired } from "@/lib/pollExpiry";
 
 const AUTHOR_SELECT = "author:profiles(id, username, avatar_url, school_id)";
 const AUTHOR_IDENTITY_SELECT = "author:profiles(id, username, full_name, avatar_url, school_id)";
@@ -408,7 +409,7 @@ export async function hydrateLikes(rows: RawPost[]): Promise<Post[]> {
   await Promise.all(requests);
   const pollsByPostId = await fetchPollsForPosts(rows.map((row) => row.id), userId);
 
-  return rows.map((row) => {
+  const hydrated: Post[] = rows.map((row) => {
     const post = {
       ...mapPost(row, likedIds.has(row.id)),
       poll: pollsByPostId.get(row.id) ?? null,
@@ -444,6 +445,7 @@ export async function hydrateLikes(rows: RawPost[]): Promise<Post[]> {
       videoDurationSeconds: items[0]!.video_duration_seconds ?? null,
     };
   });
+  return hydrated.filter((post) => !isPostPollExpired(post));
 }
 
 export interface FeedQuery {
@@ -719,6 +721,7 @@ export async function fetchFeed(query: FeedQuery = {}): Promise<Post[]> {
       const excludedIds = new Set(query.excludePostIds ?? []);
       const requestedIds = query.postIds ? new Set(query.postIds) : null;
       return sortPostsNewestFirst(refreshCachedSpotlights(authorFiltered))
+        .filter((post) => !isPostPollExpired(post))
         .filter((post) => !excludedIds.has(post.id) && (!requestedIds || requestedIds.has(post.id)));
     }
     const latest = await readLatestOfflineFeed<Post>(userId);
@@ -734,7 +737,9 @@ export async function fetchFeed(query: FeedQuery = {}): Promise<Post[]> {
         (!query.tag || extractHashtags(post.content).includes(query.tag.trim().replace(/^#/, "").toLowerCase())) &&
         (query.includeModerated || post.status === "active")
       );
-      return sortPostsNewestFirst(refreshCachedSpotlights(filtered)).slice(query.offset ?? 0, (query.offset ?? 0) + (query.limit ?? 10));
+      return sortPostsNewestFirst(refreshCachedSpotlights(filtered))
+        .filter((post) => !isPostPollExpired(post))
+        .slice(query.offset ?? 0, (query.offset ?? 0) + (query.limit ?? 10));
     }
     throw new Error("You are offline and this feed has not been cached on this device.");
   }
@@ -770,7 +775,8 @@ export async function fetchFeed(query: FeedQuery = {}): Promise<Post[]> {
       const authorFiltered = query.authorId
         ? cached.filter((post) => post.authorId === query.authorId)
         : cached;
-      return sortPostsNewestFirst(refreshCachedSpotlights(authorFiltered));
+      return sortPostsNewestFirst(refreshCachedSpotlights(authorFiltered))
+        .filter((post) => !isPostPollExpired(post));
     }
     const latest = await readLatestOfflineFeed<Post>(userId);
     if (latest) {
@@ -783,7 +789,9 @@ export async function fetchFeed(query: FeedQuery = {}): Promise<Post[]> {
         (!query.tag || extractHashtags(post.content).includes(query.tag.trim().replace(/^#/, "").toLowerCase())) &&
         (query.includeModerated || post.status === "active")
       );
-      return sortPostsNewestFirst(refreshCachedSpotlights(filtered)).slice(
+      return sortPostsNewestFirst(refreshCachedSpotlights(filtered))
+        .filter((post) => !isPostPollExpired(post))
+        .slice(
         query.offset ?? 0,
         (query.offset ?? 0) + (query.limit ?? 10)
       );

@@ -33,6 +33,7 @@ import { readSavedPostIds, subscribeToSavedPosts } from "@/lib/savedPosts";
 import { hasActiveVerification, isGlobalAdminProfile } from "@/lib/verification";
 import { formatCompactNumber } from "@/lib/utils";
 import { isVideoUrl } from "@/lib/video";
+import { isPostPollExpired } from "@/lib/pollExpiry";
 
 type ProfileTab = "Gists" | "Videos" | "Liked" | "Saved" | "Brand Deals";
 const TABS: Array<{ id: ProfileTab; label: string; icon: typeof MessageCircle }> = [
@@ -69,6 +70,16 @@ export function ProfilePage() {
   const [openGuideline, setOpenGuideline] = useState<string | null>(null);
   const [verificationModalCount, setVerificationModalCount] = useState<number | null>(null);
   const [checkingVerificationEligibility, setCheckingVerificationEligibility] = useState(false);
+  const [pollExpiryCheckAt, setPollExpiryCheckAt] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setPollExpiryCheckAt(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const visibleMyPosts = myPosts.filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
+  const visibleLikedPosts = liked.filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
+  const visibleSavedPosts = saved.filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
 
   const mySchool = useMemo(() => schools.find((school) => school.id === profile?.schoolId) ?? null, [schools, profile?.schoolId]);
   const activeVerification = hasActiveVerification({
@@ -104,7 +115,7 @@ export function ProfilePage() {
     }
   };
   const websiteHref = profile?.website ? safeExternalUrl(profile.website) : null;
-  const likesReceived = myPosts.reduce((total, post) => total + post.likeCount, 0);
+  const likesReceived = visibleMyPosts.reduce((total, post) => total + post.likeCount, 0);
   const profileTabs = activeVerification ? TABS : TABS.filter(({ id }) => id !== "Brand Deals");
 
   // Guests are never forcefully redirected; we render an inviting Student Pass gate below.
@@ -506,12 +517,12 @@ export function ProfilePage() {
             </div>
             {(() => {
               const profilePosts = tab === "Videos"
-                ? myPosts.filter((post) =>
+                ? visibleMyPosts.filter((post) =>
                     post.mediaType === "video" ||
                     post.mediaTypes?.includes("video") ||
                     post.mediaUrls.some(isVideoUrl)
                   )
-                : myPosts;
+                : visibleMyPosts;
               return loadingPosts ? <PageSpinner label="Loading posts" className="min-h-48" /> : profilePosts.length > 0 ? <BentoPostGrid posts={profilePosts} /> : (
                 <Empty title={tab === "Videos" ? "No videos yet" : "You haven't posted a gist yet"} detail={tab === "Videos" ? "Videos you share with your school will appear here." : "Share campus news, NSMQ banter or photos with your community."} action="Create first gist" onAction={() => { setComposerIntent("gist", profile.schoolId); navigate("/create"); }} />
               );
@@ -521,8 +532,8 @@ export function ProfilePage() {
 
         {tab === "Liked" && (
           <div className="space-y-0">
-            <h2 className="text-sm font-extrabold text-ink sm:text-base">Gists you liked ({liked.length})</h2>
-            {loadingPosts ? <PageSpinner label="Loading liked posts" className="min-h-48" /> : liked.length > 0 ? liked.map((post) => <GistCard key={post.id} post={post} onRemoved={(postId) => { setMyPosts((prev) => prev.filter((item) => item.id !== postId)); setLiked((prev) => prev.filter((item) => item.id !== postId)); }} />) : (
+            <h2 className="text-sm font-extrabold text-ink sm:text-base">Gists you liked ({visibleLikedPosts.length})</h2>
+            {loadingPosts ? <PageSpinner label="Loading liked posts" className="min-h-48" /> : visibleLikedPosts.length > 0 ? visibleLikedPosts.map((post) => <GistCard key={post.id} post={post} onRemoved={(postId) => { setMyPosts((prev) => prev.filter((item) => item.id !== postId)); setLiked((prev) => prev.filter((item) => item.id !== postId)); }} />) : (
               <Empty title="No liked gists yet" detail="Tap the heart on any campus gist and it will collect here." action="Browse feed" onAction={() => navigate("/")} />
             )}
           </div>
@@ -530,8 +541,8 @@ export function ProfilePage() {
 
         {tab === "Saved" && (
           <div className="space-y-0">
-            <h2 className="text-sm font-extrabold text-ink sm:text-base">Saved gists ({saved.length})</h2>
-            {saved.length > 0 ? saved.map((post) => <GistCard key={post.id} post={post} onRemoved={(postId) => { setMyPosts((prev) => prev.filter((item) => item.id !== postId)); setLiked((prev) => prev.filter((item) => item.id !== postId)); setSaved((prev) => prev.filter((item) => item.id !== postId)); }} />) : (
+            <h2 className="text-sm font-extrabold text-ink sm:text-base">Saved gists ({visibleSavedPosts.length})</h2>
+            {visibleSavedPosts.length > 0 ? visibleSavedPosts.map((post) => <GistCard key={post.id} post={post} onRemoved={(postId) => { setMyPosts((prev) => prev.filter((item) => item.id !== postId)); setLiked((prev) => prev.filter((item) => item.id !== postId)); setSaved((prev) => prev.filter((item) => item.id !== postId)); }} />) : (
               <Empty title="No saved gists yet" detail="Save a gist from its options menu to keep it here." action="Browse feed" onAction={() => navigate("/")} />
             )}
           </div>

@@ -22,6 +22,7 @@ import { springs } from "@/theme/tokens";
 import type { Post, PublicProfile } from "@/types/models";
 import { VerifiedBadge } from "@/components/profile/VerifiedBadge";
 import { formatCompactNumber } from "@/lib/utils";
+import { isPostPollExpired } from "@/lib/pollExpiry";
 
 /** Facebook-style public student profile: `/profile/:userId`. */
 export function PublicProfilePage({
@@ -51,6 +52,13 @@ export function PublicProfilePage({
     isFollowing: false,
   });
   const [followBusy, setFollowBusy] = useState(false);
+  const [pollExpiryCheckAt, setPollExpiryCheckAt] = useState(() => Date.now());
+  const visiblePosts = posts.filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setPollExpiryCheckAt(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // A student viewing their own public URL lands on the editable profile page.
   useEffect(() => {
@@ -168,7 +176,7 @@ export function PublicProfilePage({
     );
   }
 
-  const likesReceived = posts.reduce((sum, post) => sum + post.likeCount, 0);
+  const likesReceived = visiblePosts.reduce((sum, post) => sum + post.likeCount, 0);
   const joined = new Date(profile.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" });
   const websiteHref = profile.website ? safeWebsiteUrl(profile.website) : null;
 
@@ -299,7 +307,7 @@ export function PublicProfilePage({
             Public gists by @{profile.username}
           </h2>
           <span className="text-[10px] font-bold text-ink-muted">
-            {initialPosts === null && error ? "Unavailable" : `${formatCompactNumber(posts.length)} posts`}
+            {initialPosts === null && error ? "Unavailable" : `${formatCompactNumber(visiblePosts.length)} posts`}
           </span>
         </div>
 
@@ -311,8 +319,8 @@ export function PublicProfilePage({
           </div>
         )}
 
-        {posts.length > 0 ? (
-          <BentoPostGrid posts={posts} emptyMessage={`When @${profile.username} shares a campus gist it will appear here.`} />
+        {visiblePosts.length > 0 ? (
+          <BentoPostGrid posts={visiblePosts} emptyMessage={`When @${profile.username} shares a campus gist it will appear here.`} />
         ) : (
           <div className="rounded-2xl border-2 border-dashed border-line px-5 py-12 text-center">
             <MessageCircle size={20} className="mx-auto text-brand-deep" aria-hidden />

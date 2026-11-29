@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { isPollExpired } from "@/lib/pollExpiry";
 import type { PostPoll } from "@/types/models";
 
 interface PollRow {
@@ -30,12 +31,10 @@ export async function fetchPollsForPosts(
   const result = new Map<string, PostPoll>();
   if (postIds.length === 0) return result;
 
-  const activeSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { data: polls, error: pollError } = await supabase
     .from("polls")
     .select("id, post_id, question, created_at")
     .in("post_id", postIds)
-    .gt("created_at", activeSince)
     .returns<PollRow[]>();
   if (pollError) {
     if (MISSING_TABLE_CODES.has(pollError.code)) return result;
@@ -43,7 +42,21 @@ export async function fetchPollsForPosts(
   }
   if (!polls?.length) return result;
 
-  const pollIds = polls.map((poll) => poll.id);
+  const activePolls = polls.filter((poll) => !isPollExpired({ createdAt: poll.created_at }));
+  const pollIds = activePolls.map((poll) => poll.id);
+  for (const poll of polls) {
+    if (isPollExpired({ createdAt: poll.created_at })) {
+      result.set(poll.post_id, {
+        id: poll.id,
+        question: poll.question,
+        createdAt: poll.created_at,
+        options: [],
+        totalVotes: 0,
+        votedOptionId: null,
+      });
+    }
+  }
+  if (activePolls.length === 0) return result;
   const [optionResult, voteResult] = await Promise.all([
     supabase
       .from("poll_options")
@@ -71,7 +84,7 @@ export async function fetchPollsForPosts(
   }
   const votesByPoll = new Map((voteResult.data ?? []).map((vote) => [vote.poll_id, vote.option_id]));
 
-  for (const poll of polls) {
+  for (const poll of activePolls) {
     const options = (optionsByPoll.get(poll.id) ?? []).map((option) => ({
       id: option.id,
       text: option.text,
@@ -90,18 +103,22 @@ export async function fetchPollsForPosts(
 }
 
 export async function castPollVote(pollId: string, optionId: string): Promise<PostPoll> {
+  const { data: poll, error: pollLookupError } = await supabase
+    .from("polls")
+    .select("post_id, created_at")
+    .eq("id", pollId)
+    .single<{ post_id: string; created_at: string }>();
+  if (pollLookupError) throw new Error(pollLookupError.message);
+  if (isPollExpired({ createdAt: poll.created_at })) {
+    throw new Error("This poll has expired.");
+  }
+
   const { error } = await supabase.rpc("vote_on_poll", {
     p_poll_id: pollId,
     p_option_id: optionId,
   });
   if (error) throw new Error(error.message);
 
-  const { data: poll, error: pollError } = await supabase
-    .from("polls")
-    .select("post_id")
-    .eq("id", pollId)
-    .single<{ post_id: string }>();
-  if (pollError) throw new Error(pollError.message);
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError) throw new Error(authError.message);
   const polls = await fetchPollsForPosts([poll.post_id], authData.user?.id ?? null);

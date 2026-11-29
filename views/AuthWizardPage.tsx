@@ -118,7 +118,7 @@ function AuthWizardContent() {
   const { pathname } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
-  const { user, profile, setProfile, refreshProfile } = useAuth();
+  const { user, profile, setProfile, refreshProfile, loading: authLoading, isGlobalAdmin } = useAuth();
   const schools = useGistStore((state) => state.schools);
   const schoolsLoading = useGistStore((state) => state.schoolsLoading);
   const loadSchools = useGistStore((state) => state.loadSchools);
@@ -221,8 +221,35 @@ function AuthWizardContent() {
   }, [step]);
 
   useEffect(() => {
-    if (user && !oauthOnboarding) navigate(returnTo, { replace: true });
-  }, [user, oauthOnboarding, navigate, returnTo]);
+    if (authLoading || !user || !profile) return;
+    const profileComplete = Boolean(
+      profile.schoolId &&
+      typeof profile.username === "string" &&
+      profile.username.trim()
+    );
+    if (!profileComplete && !isGlobalAdmin) {
+      setMode("signup");
+      setStep(2);
+      setOauthOnboarding(true);
+      if (searchParams.get("mode") !== "signup" || searchParams.get("step") !== "2") {
+        const params = new URLSearchParams(searchParams);
+        params.set("mode", "signup");
+        params.set("step", "2");
+        setSearchParams(params, { replace: true });
+      }
+      return;
+    }
+    navigate(returnTo, { replace: true });
+  }, [
+    authLoading,
+    isGlobalAdmin,
+    navigate,
+    profile,
+    returnTo,
+    searchParams,
+    setSearchParams,
+    user,
+  ]);
 
   useEffect(() => {
     if (!user || !profile || username) return;

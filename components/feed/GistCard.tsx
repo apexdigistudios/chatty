@@ -48,6 +48,7 @@ import { AnimatedReaction } from "@/components/common/AnimatedReaction";
 import { shareOrCopyLink, sharePreviewUrl } from "@/lib/shareLinks";
 import { formatCompactNumber } from "@/lib/utils";
 import { isVideoUrl } from "@/lib/video";
+import { isPostPollExpired } from "@/lib/pollExpiry";
 
 function renderHashtags(content: string) {
   const parts: Array<{ value: string; tag: string | null }> = [];
@@ -104,6 +105,7 @@ export const GistCard = memo(function GistCard({ post, onRemoved }: GistCardProp
   const [adminToolsOpen, setAdminToolsOpen] = useState(false);
   const [adminIncrement, setAdminIncrement] = useState("10");
   const [adminBusy, setAdminBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const articleRef = useRef<HTMLElement>(null);
   const textRef = useRef<HTMLParagraphElement>(null);
   const cachedComments = useGistStore((state) => state.commentsByThread[`post:${post.id}`]);
@@ -129,6 +131,12 @@ export const GistCard = memo(function GistCard({ post, onRemoved }: GistCardProp
   useEffect(() => {
     setTextExpanded(false);
   }, [post.id]);
+
+  useEffect(() => {
+    if (!post.poll) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [post.poll?.createdAt]);
 
   useEffect(() => {
     const element = textRef.current;
@@ -281,6 +289,8 @@ export const GistCard = memo(function GistCard({ post, onRemoved }: GistCardProp
       setAdminBusy(false);
     }
   };
+
+  if (isPostPollExpired(post, now)) return null;
 
   return (
     <article

@@ -63,10 +63,28 @@ function RoutedApp({ children }: { children: React.ReactNode }) {
       router.replace("/auth?mode=signup&returnTo=%2F");
       return;
     }
-    if (pathname === "/onboarding" && user && (profile || isGlobalAdmin)) {
+    const profileComplete = Boolean(
+      profile?.schoolId &&
+      typeof profile.username === "string" &&
+      profile.username.trim()
+    );
+    if (pathname === "/onboarding" && user && (profileComplete || isGlobalAdmin)) {
       router.replace("/");
+      return;
     }
-  }, [isGlobalAdmin, loading, pathname, profile, router, user]);
+    const isAuthRoute = ["/auth", "/login", "/register", "/onboarding"].includes(pathname);
+    if (
+      user &&
+      profile &&
+      !profileComplete &&
+      !isGlobalAdmin &&
+      !isLegalPage &&
+      !isAuthRoute
+    ) {
+      const returnTo = `${pathname}${window.location.search}`;
+      router.replace(`/onboarding?returnTo=${encodeURIComponent(returnTo)}`);
+    }
+  }, [isGlobalAdmin, isLegalPage, loading, pathname, profile, router, user]);
 
   useEffect(() => {
     const handleSpotlightScroll = (event: Event) => {
