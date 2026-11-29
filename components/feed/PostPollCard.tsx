@@ -8,7 +8,6 @@ import { useAuth } from "@/context/AuthContext";
 import { useAuthGateStore } from "@/store/authGateStore";
 import { castPollVote, fetchPollsForPosts } from "@/services/pollsService";
 import { inlineImagesForExport } from "@/lib/imageExport";
-import { cloudflareMediaUrl } from "@/lib/mediaUrl";
 import { supabase } from "@/lib/supabase";
 import { celebrateSuccess } from "@/lib/celebrations";
 import type { PostPoll } from "@/types/models";
@@ -28,13 +27,9 @@ function waitForSnapshotPaint(): Promise<void> {
 export function PostPollCard({
   postId,
   poll,
-  schoolName,
-  schoolCrestUrl,
 }: {
   postId: string;
   poll: PostPoll;
-  schoolName: string;
-  schoolCrestUrl: string | null;
 }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -241,7 +236,7 @@ export function PostPollCard({
       active = false;
       restore();
     };
-  }, [postId, results, schoolCrestUrl, schoolName, snapshotAttempt, snapshotPreviewOpen, toast]);
+  }, [postId, results, snapshotAttempt, snapshotPreviewOpen, toast]);
 
   const openSnapshotPreview = () => {
     setSnapshotBlob(null);
@@ -298,7 +293,7 @@ export function PostPollCard({
     }
 
     try {
-      await navigator.share({ files: [file], title: "GistMe Poll Snapshot", text: schoolName });
+      await navigator.share({ files: [file], title: "GistMe Poll Snapshot" });
       toast("Poll snapshot shared.", "success");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
@@ -440,27 +435,6 @@ export function PostPollCard({
                     <p className="text-[11px] font-black uppercase tracking-[0.2em]">GistMe · Poll Snapshot</p>
                   </div>
                   <div className="p-5">
-                    <div className="mb-5 flex items-center gap-3">
-                      <span className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-violet-50 text-xs font-black text-violet-800">
-                        {schoolName.slice(0, 3).toUpperCase()}
-                        {schoolCrestUrl && (
-                          <img
-                            src={`/api/profile-card/avatar?url=${encodeURIComponent(cloudflareMediaUrl(schoolCrestUrl))}`}
-                            alt=""
-                            crossOrigin="anonymous"
-                            loading="eager"
-                            onError={(event) => {
-                              event.currentTarget.style.display = "none";
-                            }}
-                            className="absolute inset-0 size-full object-cover"
-                          />
-                        )}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-[10px] font-black uppercase tracking-wider text-violet-700">School poll</span>
-                        <span className="block truncate text-sm font-extrabold text-slate-800">{schoolName}</span>
-                      </span>
-                    </div>
                     <h2 className="text-xl font-black leading-snug text-slate-950">{results.question}</h2>
                     <div className="mt-5 space-y-3">
                       {results.options.map((option) => {

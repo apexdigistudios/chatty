@@ -451,8 +451,6 @@ export const GistCard = memo(function GistCard({ post, onRemoved }: GistCardProp
           <PostPollCard
             postId={post.id}
             poll={post.poll}
-            schoolName={post.schoolName}
-            schoolCrestUrl={post.schoolCrest}
           />
         )}
 
