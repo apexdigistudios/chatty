@@ -132,6 +132,11 @@ export function ShoutoutLetterPage() {
             <p className="flex flex-wrap items-center gap-1 text-sm font-extrabold text-[#27272A]">
               Dear {letter.recipientName},
             </p>
+            {letter.description && (
+              <p className="mt-4 whitespace-pre-wrap wrap-break-word rounded-lg border border-black/10 bg-white/45 px-3 py-2 text-sm font-semibold leading-relaxed text-[#3F3F46]">
+                {letter.description}
+              </p>
+            )}
             <p className="mt-5 min-h-40 whitespace-pre-wrap wrap-break-word text-[15px] font-medium leading-[2.1rem] text-[#27272A] sm:text-base">
               {letter.message}
             </p>

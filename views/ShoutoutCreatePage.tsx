@@ -62,6 +62,7 @@ const STEPS: Array<{ step: WizardStep; label: string; short: string }> = [
 ];
 
 const MAX_LETTER_LENGTH = 500;
+const MAX_DESCRIPTION_LENGTH = 180;
 
 const stepVariants = {
   enter: (dir: number) => ({ x: dir > 0 ? 44 : -44, opacity: 0 }),
@@ -101,6 +102,7 @@ export function ShoutoutCreatePage() {
 
   // Step 3
   const [message, setMessage] = useState("");
+  const [description, setDescription] = useState("");
   const [draftStyle, setDraftStyle] = useState<"plain" | "bold" | "italic" | "underline">("plain");
   const letterRef = useRef<HTMLTextAreaElement>(null);
 
@@ -265,6 +267,7 @@ export function ShoutoutCreatePage() {
         recipientName: recipientName.trim(),
         recipientClass: recipientClass,
         recipientUserId,
+        description,
         message: message.trim(),
         envelopeTheme,
         stamp,
@@ -571,6 +574,22 @@ export function ShoutoutCreatePage() {
                   description="A calm, lined writing canvas. Only you and your recipient will read this."
                 />
 
+                <div className="mt-4">
+                  <label htmlFor="wizard-description" className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-ink-muted">
+                    Short description <span className="normal-case tracking-normal">(optional)</span>
+                  </label>
+                  <textarea
+                    id="wizard-description"
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value.slice(0, MAX_DESCRIPTION_LENGTH))}
+                    maxLength={MAX_DESCRIPTION_LENGTH}
+                    rows={2}
+                    placeholder="Add a little context for your shoutout…"
+                    className="w-full resize-none rounded-2xl border-2 border-line bg-page px-3 py-2.5 text-sm font-semibold text-ink outline-none placeholder:text-ink-faint focus:border-brand"
+                  />
+                  <p className="mt-1 text-right text-[10px] font-semibold text-ink-muted">{description.length}/{MAX_DESCRIPTION_LENGTH}</p>
+                </div>
+
                 <div className="mt-4 flex min-h-80 flex-1 flex-col overflow-hidden rounded-3xl border-2 border-line bg-card shadow-[0_4px_0_var(--border-color)]">
                   <div className="flex items-center justify-between gap-2 border-b-2 border-line px-4 py-2.5">
                     <p className="text-[10px] font-black uppercase tracking-[0.14em] text-ink-muted">
@@ -666,6 +685,7 @@ export function ShoutoutCreatePage() {
                   <SummaryRow label="School" value={school?.name ?? "SHS"} />
                   <SummaryRow label="Envelope" value={ENVELOPE_THEMES.find((item) => item.id === envelopeTheme)?.label ?? "Classic SHS Gold"} />
                   <SummaryRow label="Stamp" value={activeStamp.label} />
+                  {description.trim() && <SummaryRow label="Description" value={description.trim()} />}
                   <div className="border-t-2 border-line pt-2">
                     <p className="text-[10px] font-black uppercase tracking-wider text-ink-muted">Letter preview</p>
                     <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-sm font-semibold leading-relaxed text-ink-soft">{message}</p>
@@ -730,6 +750,7 @@ export function ShoutoutCreatePage() {
         recipientName={recipientName}
         recipientClass={recipientClass}
         senderName={senderName}
+        description={description}
         message={message}
         onSend={() => void dispatchLetter()}
         sending={sending}
@@ -839,6 +860,7 @@ interface PreviewDrawerProps {
   recipientName: string;
   recipientClass: string;
   senderName: string;
+  description: string;
   message: string;
   onSend: () => void;
   sending: boolean;
@@ -854,6 +876,7 @@ function PreviewDrawer({
   recipientName,
   recipientClass,
   senderName,
+  description,
   message,
   onSend,
   sending,
@@ -911,6 +934,7 @@ function PreviewDrawer({
               </motion.div>
               <div className="mt-4 rounded-2xl border-2 border-line bg-page p-3.5">
                 <p className="text-[10px] font-black uppercase tracking-wider text-ink-muted">Inside the envelope</p>
+                {description.trim() && <p className="mt-1.5 whitespace-pre-wrap wrap-break-word text-xs font-bold leading-relaxed text-ink">{description.trim()}</p>}
                 <p className="mt-1.5 whitespace-pre-wrap wrap-break-word text-sm font-semibold leading-relaxed text-ink-soft">
                   {message.trim() || "Your letter is still empty — go back to write it."}
                 </p>

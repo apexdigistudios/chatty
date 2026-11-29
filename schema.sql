@@ -1420,6 +1420,7 @@ create table if not exists public.shoutouts (
   recipient_school_id uuid not null references public.schools (id) on delete cascade,
   recipient_name      text not null check (char_length(recipient_name) between 2 and 80),
   recipient_class     text not null default '',
+  description         text check (description is null or char_length(description) <= 180),
   message             text not null check (char_length(message) between 1 and 500),
   envelope_theme      text not null default 'school_crest',
   stamp               text not null default 'priority',

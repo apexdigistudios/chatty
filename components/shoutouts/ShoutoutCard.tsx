@@ -121,6 +121,11 @@ export function ShoutoutCard({ shoutout, mode, school, senderSchoolName, onOpen,
                       <p className="mt-1.5 text-xs font-semibold text-ink-muted">
                         This letter has been opened.
                       </p>
+                      {shoutout.description && (
+                        <p className="mt-2 whitespace-pre-wrap wrap-break-word text-xs font-extrabold leading-relaxed text-ink">
+                          {shoutout.description}
+                        </p>
+                      )}
                       {onRead && (
                         <Button size="sm" className="mt-3" onClick={() => onRead(shoutout)}>
                           Read letter
@@ -139,6 +144,11 @@ export function ShoutoutCard({ shoutout, mode, school, senderSchoolName, onOpen,
                           role={shoutout.senderRole}
                         />
                       </p>
+                      {shoutout.description && (
+                        <p className="mt-2 whitespace-pre-wrap wrap-break-word text-xs font-extrabold leading-relaxed text-ink">
+                          {shoutout.description}
+                        </p>
+                      )}
                       <p className="mt-1.5 whitespace-pre-wrap wrap-break-word text-sm font-semibold leading-relaxed text-ink-soft">
                         {shoutout.message}
                       </p>
@@ -159,9 +169,16 @@ export function ShoutoutCard({ shoutout, mode, school, senderSchoolName, onOpen,
                   )}
                 </motion.div>
               ) : (
-                <motion.p key="sealed-copy" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs font-semibold leading-relaxed text-ink-muted">
-                  A wax-sealed letter from {shoutout.senderName} is waiting for you at {recipientShort} Mail Room.
-                </motion.p>
+                <motion.div key="sealed-copy" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                  <p className="text-xs font-semibold leading-relaxed text-ink-muted">
+                    A wax-sealed letter from {shoutout.senderName} is waiting for you at {recipientShort} Mail Room.
+                  </p>
+                  {shoutout.description && (
+                    <p className="mt-2 whitespace-pre-wrap wrap-break-word text-xs font-extrabold leading-relaxed text-ink">
+                      {shoutout.description}
+                    </p>
+                  )}
+                </motion.div>
               )}
             </AnimatePresence>
 

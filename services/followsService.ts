@@ -5,8 +5,12 @@ import { shortNameOf } from "@/lib/media";
 export interface FollowProfile {
   id: string;
   username: string;
+  fullName: string | null;
   avatarUrl: string | null;
+  schoolId: string | null;
   schoolName: string | null;
+  schoolCrestUrl: string | null;
+  isFollowing: boolean;
   isVerified?: boolean;
   verifiedTitle?: string | null;
   verifiedExpiresAt?: string | null;
@@ -18,12 +22,19 @@ interface FollowProfileRow {
   id: string;
   username: string;
   avatar_url: string | null;
+  full_name?: string | null;
   is_verified?: boolean | null;
   verified_title?: string | null;
   verified_expires_at?: string | null;
   is_admin?: boolean | null;
   role?: string | null;
-  school: { name: string } | null;
+  school: FollowSchoolRow | FollowSchoolRow[] | null;
+}
+
+interface FollowSchoolRow {
+  id: string;
+  name: string;
+  crest_url: string | null;
 }
 
 let followsTableUnavailable = false;
@@ -84,17 +95,26 @@ export async function fetchFollowProfiles(
   const ids = (relations ?? []).map((item) => item[idColumn]);
   if (ids.length === 0) return [];
 
+  const viewerId = await currentUserId();
+  const followingIds = new Set(viewerId ? await fetchFollowingIds(viewerId) : []);
   let { data, error } = await supabase
     .from("profiles")
-    .select("id, username, avatar_url, is_verified, verified_title, verified_expires_at, is_admin, role, school:schools!school_id(name)")
+    .select("id, username, full_name, avatar_url, is_verified, verified_title, verified_expires_at, is_admin, role, school:schools!school_id(id, name, crest_url)")
     .in("id", ids)
     .returns<FollowProfileRow[]>();
   if (error && (error.code === "42703" || error.code === "PGRST204")) {
-    const fallback = await supabase
+    let fallback = await supabase
       .from("profiles")
-      .select("id, username, avatar_url, school:schools!school_id(name)")
+      .select("id, username, full_name, avatar_url, school:schools!school_id(id, name, crest_url)")
       .in("id", ids)
       .returns<FollowProfileRow[]>();
+    if (fallback.error && (fallback.error.code === "42703" || fallback.error.code === "PGRST204")) {
+      fallback = await supabase
+        .from("profiles")
+        .select("id, username, avatar_url, school:schools!school_id(id, name, crest_url)")
+        .in("id", ids)
+        .returns<FollowProfileRow[]>();
+    }
     data = fallback.data;
     error = fallback.error;
   }
@@ -102,12 +122,17 @@ export async function fetchFollowProfiles(
   const profilesById = new Map((data ?? []).map((profile) => [profile.id, profile]));
   return ids.flatMap((id) => {
     const profile = profilesById.get(id);
+    const school = Array.isArray(profile?.school) ? profile.school[0] ?? null : profile?.school ?? null;
     return profile
       ? [{
           id: profile.id,
           username: profile.username,
+          fullName: profile.full_name ?? null,
           avatarUrl: profile.avatar_url,
-          schoolName: profile.school ? shortNameOf(profile.school.name) : null,
+          schoolId: school?.id ?? null,
+          schoolName: school ? shortNameOf(school.name) : null,
+          schoolCrestUrl: school?.crest_url ?? null,
+          isFollowing: followingIds.has(profile.id),
           isVerified: profile.is_verified ?? false,
           verifiedTitle: profile.verified_title ?? null,
           verifiedExpiresAt: profile.verified_expires_at ?? null,

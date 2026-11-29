@@ -258,6 +258,7 @@ export interface Shoutout {
   recipientIsAdmin?: boolean;
   recipientRole?: string | null;
   recipientClass: string;
+  description: string | null;
   message: string;
   envelopeTheme: string;
   stamp: string;

@@ -4,10 +4,14 @@ import { useEffect, useState } from "react";
 import { Link } from "@/lib/router";
 import { Loader2, Users, X } from "lucide-react";
 import { describeError } from "@/lib/supabase";
-import { fetchFollowProfiles, type FollowProfile } from "@/services/followsService";
+import { fetchFollowProfiles, followUser, unfollowUser, type FollowProfile } from "@/services/followsService";
 import { Avatar } from "@/components/ui/Avatar";
+import { SchoolBadge } from "@/components/ui/SchoolBadge";
 import { useToast } from "@/components/ui/Toast";
 import { VerifiedBadge } from "@/components/profile/VerifiedBadge";
+import { FollowButton } from "@/components/profile/FollowButton";
+import { useAuth } from "@/context/AuthContext";
+import { useAuthGateStore } from "@/store/authGateStore";
 
 interface FollowListModalProps {
   profileId: string;
@@ -17,7 +21,10 @@ interface FollowListModalProps {
 
 export function FollowListModal({ profileId, relation, onClose }: FollowListModalProps) {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const openAuthGate = useAuthGateStore((state) => state.openAuthGate);
   const [profiles, setProfiles] = useState<FollowProfile[]>([]);
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -36,6 +43,39 @@ export function FollowListModal({ profileId, relation, onClose }: FollowListModa
       active = false;
     };
   }, [profileId, relation, toast]);
+
+  const toggleFollow = async (target: FollowProfile) => {
+    if (!user) {
+      openAuthGate({
+        title: "Follow your SHS community",
+        speech: `Create your Gist me student pass to follow @${target.username}.`,
+        returnTo: window.location.pathname,
+      });
+      return;
+    }
+    if (target.id === user.id || busyIds.has(target.id)) return;
+
+    const wasFollowing = target.isFollowing;
+    setBusyIds((current) => new Set(current).add(target.id));
+    setProfiles((current) => current.map((profile) =>
+      profile.id === target.id ? { ...profile, isFollowing: !wasFollowing } : profile
+    ));
+    try {
+      if (wasFollowing) await unfollowUser(target.id);
+      else await followUser(target.id);
+    } catch (error) {
+      setProfiles((current) => current.map((profile) =>
+        profile.id === target.id ? { ...profile, isFollowing: wasFollowing } : profile
+      ));
+      toast(describeError(error, "Could not update your follow."), "danger");
+    } finally {
+      setBusyIds((current) => {
+        const next = new Set(current);
+        next.delete(target.id);
+        return next;
+      });
+    }
+  };
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -78,16 +118,16 @@ export function FollowListModal({ profileId, relation, onClose }: FollowListModa
         ) : (
           <ul className="mt-2 space-y-1 overflow-y-auto">
             {profiles.map((profile) => (
-              <li key={profile.id}>
+              <li key={profile.id} className="flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-page">
                 <Link
                   to={`/profile/${profile.id}`}
                   onClick={onClose}
-                  className="flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-page"
+                  className="flex min-w-0 flex-1 items-center gap-3"
                 >
                   <Avatar name={profile.username} src={profile.avatarUrl} size="md" />
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-1">
-                      <span className="truncate text-sm font-extrabold text-ink">@{profile.username}</span>
+                      <span className="truncate text-sm font-extrabold text-ink">{profile.fullName || `@${profile.username}`}</span>
                       <VerifiedBadge
                         isVerified={profile.isVerified}
                         verifiedExpiresAt={profile.verifiedExpiresAt}
@@ -96,9 +136,26 @@ export function FollowListModal({ profileId, relation, onClose }: FollowListModa
                         role={profile.role}
                       />
                     </span>
-                    <span className="block truncate text-xs font-semibold text-ink-muted">{profile.schoolName ?? "Student"}</span>
+                    <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs font-semibold text-ink-muted">
+                      <span className="truncate">@{profile.username}</span>
+                      <span aria-hidden>·</span>
+                      <SchoolBadge
+                        schoolId={profile.schoolId}
+                        crestUrl={profile.schoolCrestUrl}
+                        name={profile.schoolName ?? "School"}
+                        size="xs"
+                      />
+                      <span className="truncate">{profile.schoolName ?? "No school linked"}</span>
+                    </span>
                   </span>
                 </Link>
+                {user?.id !== profile.id && (
+                  <FollowButton
+                    following={profile.isFollowing}
+                    loading={busyIds.has(profile.id)}
+                    onToggle={() => void toggleFollow(profile)}
+                  />
+                )}
               </li>
             ))}
           </ul>

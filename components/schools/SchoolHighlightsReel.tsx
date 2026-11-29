@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { ImagePlus, Loader2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { motion } from "framer-motion";
+import { ImagePlus, Loader2, MessageCircle, Send, X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { SchoolBadge } from "@/components/ui/SchoolBadge";
 import { VerifiedBadge } from "@/components/profile/VerifiedBadge";
@@ -11,11 +12,19 @@ import { describeError } from "@/lib/supabase";
 import { useGistStore } from "@/store/gistStore";
 import {
   createSchoolHighlight,
+  addSchoolHighlightComment,
+  fetchSchoolHighlightEngagement,
   fetchSchoolHighlights,
+  setSchoolHighlightReaction,
+  type SchoolHighlightComment,
+  type SchoolHighlightEngagement,
   type SchoolHighlight,
 } from "@/services/schoolHighlightsService";
+import { useAuthGateStore } from "@/store/authGateStore";
 
 const IMAGE_STORY_MS = 5_000;
+const QUICK_REACTIONS = ["❤️", "🔥", "😂", "👏", "😮", "💯"];
+const EMPTY_ENGAGEMENT: SchoolHighlightEngagement = { reactionCounts: {}, myReaction: null, comments: [] };
 
 export function SchoolHighlightsReel({
   schoolId,
@@ -42,6 +51,7 @@ export function SchoolHighlightsReel({
 }) {
   const { user, profile } = useAuth();
   const { toast } = useToast();
+  const openAuthGate = useAuthGateStore((state) => state.openAuthGate);
   const schools = useGistStore((state) => state.schools);
   const fileInput = useRef<HTMLInputElement>(null);
   const handledOpenRequest = useRef(0);
@@ -51,6 +61,13 @@ export function SchoolHighlightsReel({
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [selectedHighlights, setSelectedHighlights] = useState<SchoolHighlight[]>([]);
   const [promptOpen, setPromptOpen] = useState(false);
+  const [engagement, setEngagement] = useState<SchoolHighlightEngagement>(EMPTY_ENGAGEMENT);
+  const [engagementLoading, setEngagementLoading] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [reactionBusy, setReactionBusy] = useState(false);
+  const [videoProgress, setVideoProgress] = useState({ storyId: "", percent: 0 });
 
   const load = useCallback(async () => {
     try {
@@ -113,6 +130,117 @@ export function SchoolHighlightsReel({
   };
 
   const activeStory = selectedIndex === null ? null : selectedHighlights[selectedIndex] ?? null;
+  const activeStoryIdRef = useRef<string | null>(null);
+  activeStoryIdRef.current = activeStory?.id ?? null;
+
+  useEffect(() => {
+    setEngagement(EMPTY_ENGAGEMENT);
+    setCommentsOpen(false);
+    setCommentDraft("");
+    if (!activeStory) {
+      setEngagementLoading(false);
+      return;
+    }
+
+    let active = true;
+    setEngagementLoading(true);
+    void fetchSchoolHighlightEngagement(activeStory.id)
+      .then((result) => {
+        if (active) setEngagement(result);
+      })
+      .catch((error) => {
+        if (active) toast(describeError(error, "Highlight reactions and comments could not be loaded."), "danger");
+      })
+      .finally(() => {
+        if (active) setEngagementLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeStory?.id, toast]);
+
+  const toggleReaction = async (emoji: string) => {
+    if (!activeStory || reactionBusy) return;
+    if (!user) {
+      openAuthGate({
+        title: "React to this highlight",
+        speech: "Create your Gist me student pass to react and comment on school highlights.",
+        returnTo: window.location.pathname,
+      });
+      return;
+    }
+
+    const highlightId = activeStory.id;
+    const previous = engagement;
+    const nextReaction = engagement.myReaction === emoji ? null : emoji;
+    const reactionCounts = { ...engagement.reactionCounts };
+    if (engagement.myReaction) {
+      reactionCounts[engagement.myReaction] = Math.max(0, (reactionCounts[engagement.myReaction] ?? 0) - 1);
+      if (reactionCounts[engagement.myReaction] === 0) delete reactionCounts[engagement.myReaction];
+    }
+    if (nextReaction) reactionCounts[nextReaction] = (reactionCounts[nextReaction] ?? 0) + 1;
+    setEngagement({ ...engagement, reactionCounts, myReaction: nextReaction });
+    setReactionBusy(true);
+    try {
+      await setSchoolHighlightReaction(highlightId, nextReaction);
+    } catch (error) {
+      if (activeStoryIdRef.current === highlightId) setEngagement(previous);
+      toast(describeError(error, "Your reaction could not be saved."), "danger");
+    } finally {
+      setReactionBusy(false);
+    }
+  };
+
+  const sendComment = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!activeStory || !commentDraft.trim() || commentBusy) return;
+    if (!user) {
+      openAuthGate({
+        title: "Comment on this highlight",
+        speech: "Create your Gist me student pass to react and comment on school highlights.",
+        returnTo: window.location.pathname,
+      });
+      return;
+    }
+
+    const content = commentDraft.trim();
+    const highlightId = activeStory.id;
+    const temporaryId = `pending-${Date.now()}`;
+    const optimisticComment: SchoolHighlightComment = {
+      id: temporaryId,
+      userId: user.id,
+      content,
+      createdAt: new Date().toISOString(),
+      username: profile?.username ?? "You",
+      avatarUrl: profile?.avatarUrl ?? null,
+    };
+    setEngagement((current) => ({ ...current, comments: [...current.comments, optimisticComment] }));
+    setCommentDraft("");
+    setCommentBusy(true);
+    try {
+      const savedComment = await addSchoolHighlightComment(highlightId, content, {
+        username: profile?.username ?? "You",
+        avatarUrl: profile?.avatarUrl ?? null,
+      });
+      if (activeStoryIdRef.current === highlightId) {
+        setEngagement((current) => ({
+          ...current,
+          comments: current.comments.map((comment) => comment.id === temporaryId ? savedComment : comment),
+        }));
+      }
+    } catch (error) {
+      if (activeStoryIdRef.current === highlightId) {
+        setEngagement((current) => ({
+          ...current,
+          comments: current.comments.filter((comment) => comment.id !== temporaryId),
+        }));
+        setCommentDraft(content);
+      }
+      toast(describeError(error, "Your comment could not be saved."), "danger");
+    } finally {
+      setCommentBusy(false);
+    }
+  };
   const openAvatar = () => {
     if (onAvatarClick) {
       onAvatarClick();
@@ -170,7 +298,7 @@ export function SchoolHighlightsReel({
                         onClick={() => primaryStories.length > 0 ? openStories(primaryStories) : canShare && fileInput.current?.click()}
                         disabled={primaryStories.length === 0 && !canShare}
                         aria-label={primaryStories.length ? `View ${primarySchool?.name ?? "school"} highlights` : `Add a highlight for ${primarySchool?.name ?? "your school"}`}
-                        className={`flex size-[62px] items-center justify-center rounded-full p-[3px] disabled:opacity-70 ${primaryStories.length ? "bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400 shadow-[0_0_16px_rgba(236,72,153,0.35)]" : "border-2 border-dashed border-sky-400 bg-card"}`}
+                        className={`flex size-[62px] items-center justify-center rounded-full p-[3px] disabled:opacity-70 ${primaryStories.length ? "bg-gradient-to-br from-[#8B5CF6] via-[#6D28D9] to-[#C4B5FD] shadow-[0_0_16px_rgba(139,92,246,0.45)]" : "border-2 border-dashed border-sky-400 bg-card"}`}
                       >
                         <span className="relative flex size-full items-center justify-center rounded-full border-2 border-card bg-card">
                           <SchoolBadge schoolId={primarySchoolId} crestUrl={primarySchool?.crestUrl} name={primarySchool?.name ?? "My school"} size="lg" />
@@ -203,7 +331,7 @@ export function SchoolHighlightsReel({
                         aria-label={`View ${name} highlights`}
                         className="flex w-[72px] shrink-0 flex-col items-center gap-1"
                       >
-                        <span className="flex size-[62px] items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400 p-[3px] shadow-[0_0_16px_rgba(236,72,153,0.35)]">
+                        <span className="flex size-[62px] items-center justify-center rounded-full bg-gradient-to-br from-[#8B5CF6] via-[#6D28D9] to-[#C4B5FD] p-[3px] shadow-[0_0_16px_rgba(139,92,246,0.45)]">
                           <span className="flex size-full items-center justify-center rounded-full border-2 border-card bg-card">
                             <SchoolBadge schoolId={groupSchoolId} crestUrl={school?.crestUrl} name={name} size="lg" />
                           </span>
@@ -232,7 +360,7 @@ export function SchoolHighlightsReel({
             aria-label={highlights.length ? `Open ${schoolName ?? "school"} highlights` : canShare ? "Add a school highlight" : `View ${schoolName ?? "school"} profile`}
             className="size-full rounded-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
           >
-            <span className={`flex rounded-full p-[3px] transition-shadow ${highlights.length ? "bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400 shadow-[0_0_18px_rgba(236,72,153,0.5)]" : "bg-transparent"}`}>
+            <span className={`flex rounded-full p-[3px] transition-shadow ${highlights.length ? "bg-gradient-to-br from-[#8B5CF6] via-[#6D28D9] to-[#C4B5FD] shadow-[0_0_18px_rgba(139,92,246,0.55)]" : "bg-transparent"}`}>
               <span className="flex rounded-full bg-card p-[2px]">{children}</span>
             </span>
           </button>
@@ -273,7 +401,7 @@ export function SchoolHighlightsReel({
               className="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center"
               aria-label={`View ${highlight.author.username}'s highlight`}
             >
-              <span className="flex size-[62px] items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400 p-[3px] shadow-[0_0_14px_rgba(236,72,153,0.3)]">
+              <span className="flex size-[62px] items-center justify-center rounded-full bg-gradient-to-br from-[#8B5CF6] via-[#6D28D9] to-[#C4B5FD] p-[3px] shadow-[0_0_14px_rgba(139,92,246,0.4)]">
                 <span className="flex size-full items-center justify-center rounded-full border-2 border-card bg-card">
                   <Avatar name={highlight.author.username} src={highlight.author.avatarUrl} size="md" />
                 </span>
@@ -345,11 +473,28 @@ export function SchoolHighlightsReel({
       {activeStory && (
         <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/95 p-3 text-white" role="dialog" aria-modal="true" aria-label={`${activeStory.author.username}'s highlight`}>
           <div className="relative flex h-[min(90dvh,780px)] w-full max-w-[430px] flex-col overflow-hidden rounded-3xl bg-neutral-950">
-            <div className="absolute inset-x-0 top-0 z-10 p-3">
+            <div className="absolute inset-x-0 top-0 z-20 p-3">
               <div className="mb-3 flex gap-1" aria-hidden="true">
                 {selectedHighlights.map((highlight, index) => (
                   <span key={highlight.id} className="h-0.5 flex-1 overflow-hidden rounded-full bg-white/35">
-                    <span className={`block h-full bg-white ${index < selectedIndex! ? "w-full" : index === selectedIndex ? "w-full" : "w-0"}`} />
+                    <motion.span
+                      key={`${highlight.id}-${activeStory.id}`}
+                      initial={{ width: index < selectedIndex! ? "100%" : "0%" }}
+                      animate={{
+                        width: index < selectedIndex!
+                          ? "100%"
+                          : index === selectedIndex
+                            ? activeStory.mediaType === "video"
+                              ? `${videoProgress.storyId === activeStory.id ? videoProgress.percent : 0}%`
+                              : "100%"
+                            : "0%",
+                      }}
+                      transition={{
+                        duration: index === selectedIndex && activeStory.mediaType === "image" ? IMAGE_STORY_MS / 1000 : 0.18,
+                        ease: "linear",
+                      }}
+                      className="block h-full bg-white"
+                    />
                   </span>
                 ))}
               </div>
@@ -377,13 +522,88 @@ export function SchoolHighlightsReel({
                 playsInline
                 onEnded={() => moveStory(1)}
                 onError={() => moveStory(1)}
+                onTimeUpdate={(event) => {
+                  const duration = event.currentTarget.duration;
+                  if (Number.isFinite(duration) && duration > 0) {
+                    setVideoProgress({
+                      storyId: activeStory.id,
+                      percent: Math.min(100, (event.currentTarget.currentTime / duration) * 100),
+                    });
+                  }
+                }}
                 className="h-full w-full object-contain"
               />
             ) : (
               <img src={activeStory.mediaUrl} alt={`${activeStory.author.username}'s school highlight`} className="h-full w-full object-contain" />
             )}
-            <button type="button" onClick={() => moveStory(-1)} aria-label="Previous highlight" className="absolute inset-y-16 left-0 w-1/3" />
-            <button type="button" onClick={() => moveStory(1)} aria-label="Next highlight" className="absolute inset-y-16 right-0 w-2/3" />
+            <button type="button" onClick={() => moveStory(-1)} aria-label="Previous highlight" className="absolute bottom-28 left-0 top-16 z-10 w-1/3" />
+            <button type="button" onClick={() => moveStory(1)} aria-label="Next highlight" className="absolute bottom-28 right-0 top-16 z-10 w-2/3" />
+            <div className="absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black via-black/90 to-transparent px-3 pb-4 pt-12" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
+              <div className="flex items-center gap-1.5">
+                {QUICK_REACTIONS.map((emoji) => {
+                  const count = engagement.reactionCounts[emoji] ?? 0;
+                  const selected = engagement.myReaction === emoji;
+                  return (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => void toggleReaction(emoji)}
+                      disabled={reactionBusy || engagementLoading}
+                      aria-label={`${selected ? "Remove" : "Send"} ${emoji} reaction${count ? `, ${count} total` : ""}`}
+                      aria-pressed={selected}
+                      className={`flex min-h-9 min-w-9 items-center justify-center gap-0.5 rounded-full px-1.5 text-sm transition-colors disabled:opacity-60 ${selected ? "bg-white/25 ring-1 ring-white/70" : "bg-black/30 hover:bg-white/15"}`}
+                    >
+                      <span>{emoji}</span>
+                      {count > 0 && <span className="text-[9px] font-bold">{count}</span>}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setCommentsOpen((open) => !open)}
+                  aria-expanded={commentsOpen}
+                  className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-full bg-black/30 px-3 text-xs font-bold hover:bg-white/15"
+                >
+                  <MessageCircle size={15} aria-hidden />
+                  {engagement.comments.length}
+                </button>
+              </div>
+              {commentsOpen && (
+                <div className="mt-2 max-h-[34dvh] space-y-2 overflow-y-auto rounded-2xl bg-black/65 p-3" aria-label="Highlight comments">
+                  {engagementLoading ? (
+                    <p className="text-xs font-semibold text-white/70">Loading comments…</p>
+                  ) : engagement.comments.length === 0 ? (
+                    <p className="text-xs font-semibold text-white/70">No comments yet. Start the conversation.</p>
+                  ) : engagement.comments.map((comment) => (
+                    <div key={comment.id} className="flex items-start gap-2">
+                      <Avatar name={comment.username} src={comment.avatarUrl} size="sm" className="size-7" />
+                      <p className="min-w-0 flex-1 text-xs leading-relaxed">
+                        <span className="mr-1 font-extrabold">{comment.username}</span>
+                        <span className="whitespace-pre-wrap break-words text-white/90">{comment.content}</span>
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <form onSubmit={(event) => void sendComment(event)} className="mt-2 flex items-center gap-2">
+                <input
+                  value={commentDraft}
+                  onChange={(event) => setCommentDraft(event.target.value.slice(0, 280))}
+                  maxLength={280}
+                  placeholder="Add a comment…"
+                  aria-label="Add a highlight comment"
+                  className="min-h-10 min-w-0 flex-1 rounded-full border border-white/25 bg-black/35 px-4 text-xs text-white outline-none placeholder:text-white/60 focus:border-white/70"
+                />
+                <button
+                  type="submit"
+                  disabled={!commentDraft.trim() || commentBusy}
+                  aria-label="Send comment"
+                  className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand text-white disabled:opacity-50"
+                >
+                  {commentBusy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Send size={15} aria-hidden />}
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       )}

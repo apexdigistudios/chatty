@@ -1,4 +1,4 @@
--- Deliver shoutouts after five hours and keep school moderation campus-scoped.
+-- Deliver shoutouts after four hours and keep school moderation campus-scoped.
 
 create or replace function public.is_school_moderator(target_school uuid, uid uuid default auth.uid())
 returns boolean
@@ -85,9 +85,9 @@ declare
 begin
   update public.shoutouts
   set status = 'delivered',
-      delivered_at = coalesce(delivered_at, created_at + interval '5 hours')
+      delivered_at = coalesce(delivered_at, created_at + interval '4 hours')
   where status in ('in_transit', 'arrived')
-    and created_at <= now() - interval '5 hours';
+    and created_at <= now() - interval '4 hours';
 
   get diagnostics released_count = row_count;
   return released_count;
@@ -110,17 +110,17 @@ begin
   if new.status is distinct from old.status then
     if new.status <> 'delivered'
       or old.status not in ('in_transit', 'arrived')
-      or old.created_at > now() - interval '5 hours' then
+      or old.created_at > now() - interval '4 hours' then
       raise exception 'This letter is still in transit.';
     end if;
-    new.delivered_at := coalesce(new.delivered_at, old.created_at + interval '5 hours');
+    new.delivered_at := coalesce(new.delivered_at, old.created_at + interval '4 hours');
   end if;
 
   if new.opened_at is distinct from old.opened_at
     and new.opened_at is not null
     and (
       new.status <> 'delivered'
-      or old.created_at > now() - interval '5 hours'
+      or old.created_at > now() - interval '4 hours'
     ) then
     raise exception 'This letter is still in transit.';
   end if;
@@ -141,7 +141,7 @@ create policy "shoutouts: participant read" on public.shoutouts
     sender_id = auth.uid()
     or (
       status = 'delivered'
-      and created_at <= now() - interval '5 hours'
+      and created_at <= now() - interval '4 hours'
       and (
         recipient_user_id = auth.uid()
         or exists (

@@ -11,6 +11,7 @@ interface RawShoutout {
   recipient_school_id: string;
   recipient_name: string;
   recipient_class: string | null;
+  description: string | null;
   message: string;
   envelope_theme: string | null;
   stamp: string | null;
@@ -22,7 +23,7 @@ interface RawShoutout {
 }
 
 const SHOUTOUT_SELECT = `id, sender_id, sender_name, sender_school_id, recipient_user_id,
-  recipient_school_id, recipient_name, recipient_class, message, envelope_theme, stamp,
+  recipient_school_id, recipient_name, recipient_class, description, message, envelope_theme, stamp,
   status, created_at, arrived_at, delivered_at, opened_at`;
 
 function mapShoutout(row: RawShoutout): Shoutout {
@@ -35,6 +36,7 @@ function mapShoutout(row: RawShoutout): Shoutout {
     recipientSchoolId: row.recipient_school_id,
     recipientName: row.recipient_name,
     recipientClass: row.recipient_class ?? "",
+    description: row.description,
     message: row.message,
     envelopeTheme: row.envelope_theme ?? "school_crest",
     stamp: row.stamp ?? "priority",
@@ -95,6 +97,7 @@ export interface CreateShoutoutInput {
   recipientName: string;
   recipientClass?: string;
   recipientUserId?: string | null;
+  description?: string | null;
   message: string;
   envelopeTheme?: string;
   stamp?: string;
@@ -120,6 +123,7 @@ export async function createShoutout(input: CreateShoutoutInput): Promise<Shouto
       recipient_school_id: input.recipientSchoolId,
       recipient_name: input.recipientName.trim(),
       recipient_class: input.recipientClass?.trim() ?? "",
+      description: input.description?.trim() || null,
       message: input.message.trim(),
       envelope_theme: input.envelopeTheme ?? "school_crest",
       stamp: input.stamp ?? "priority",
@@ -130,6 +134,9 @@ export async function createShoutout(input: CreateShoutoutInput): Promise<Shouto
   if (error) {
     if (error.code === "PGRST205" || error.code === "42P01") {
       throw new Error("Shoutouts need migration-step10.sql to be applied first.");
+    }
+    if (error.code === "42703" || error.code === "PGRST204") {
+      throw new Error("Shoutout descriptions need the shoutout_description_and_four_hour_delivery.sql migration.");
     }
     throw new Error(error.message);
   }

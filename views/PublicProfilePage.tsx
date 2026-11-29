@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from "@/lib/router";
 import { ArrowLeft, CalendarDays, MessageCircle, Send, Share2, WifiOff } from "lucide-react";
 import { BentoPostGrid } from "@/components/feed/BentoPostGrid";
 import { FollowButton } from "@/components/profile/FollowButton";
+import { FollowListModal } from "@/components/profile/FollowListModal";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -52,6 +53,7 @@ export function PublicProfilePage({
     isFollowing: false,
   });
   const [followBusy, setFollowBusy] = useState(false);
+  const [followList, setFollowList] = useState<"followers" | "following" | null>(null);
   const [pollExpiryCheckAt, setPollExpiryCheckAt] = useState(() => Date.now());
   const visiblePosts = posts.filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
 
@@ -214,14 +216,24 @@ export function PublicProfilePage({
               />
             </h1>
             <div className="mt-1 flex flex-nowrap items-center justify-center gap-x-1.5 whitespace-nowrap sm:mt-2 sm:justify-start">
-              <span className="inline-flex min-h-7 items-center gap-1 text-[10px] font-semibold text-ink-muted sm:min-h-9">
+              <button
+                type="button"
+                onClick={() => setFollowList("following")}
+                aria-label={`${formatCompactNumber(followSummary.followingCount)} following`}
+                className="inline-flex min-h-7 items-center gap-1 rounded-lg text-[10px] font-semibold text-ink-muted transition-colors hover:text-brand-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft sm:min-h-9"
+              >
                 <strong className="font-black tabular-nums text-ink">{formatCompactNumber(followSummary.followingCount)}</strong>
                 <span className="text-[8px] font-extrabold uppercase tracking-tight">Following</span>
-              </span>
-              <span className="inline-flex min-h-7 items-center gap-1 text-[10px] font-semibold text-ink-muted sm:min-h-9">
+              </button>
+              <button
+                type="button"
+                onClick={() => setFollowList("followers")}
+                aria-label={`${formatCompactNumber(followSummary.followerCount)} followers`}
+                className="inline-flex min-h-7 items-center gap-1 rounded-lg text-[10px] font-semibold text-ink-muted transition-colors hover:text-brand-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft sm:min-h-9"
+              >
                 <strong className="font-black tabular-nums text-ink">{formatCompactNumber(followSummary.followerCount)}</strong>
                 <span className="text-[8px] font-extrabold uppercase tracking-tight">Followers</span>
-              </span>
+              </button>
               <span className="inline-flex min-h-7 items-center gap-1 text-[10px] font-semibold text-ink-muted sm:min-h-9">
                 <strong className="font-black tabular-nums text-ink">{formatCompactNumber(likesReceived)}</strong>
                 <span className="text-[8px] font-extrabold uppercase tracking-tight">Likes</span>
@@ -331,6 +343,7 @@ export function PublicProfilePage({
           </div>
         )}
       </section>
+      {followList && <FollowListModal profileId={profile.id} relation={followList} onClose={() => setFollowList(null)} />}
     </div>
   );
 }

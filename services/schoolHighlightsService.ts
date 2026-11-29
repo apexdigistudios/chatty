@@ -1,5 +1,5 @@
 import { COMPRESSION_PRESETS, compressImageFile } from "@/lib/imageCompression";
-import { supabase } from "@/lib/supabase";
+import { currentUserId, requireUserId, supabase } from "@/lib/supabase";
 import { isVideoFile } from "@/services/storageService";
 import { uploadFileToR2WithMetadata } from "@/lib/r2Upload";
 
@@ -44,6 +44,138 @@ export interface SchoolHighlight {
     verifiedTitle: string | null;
     isAdmin: boolean;
     role: string | null;
+  };
+}
+
+export interface SchoolHighlightComment {
+  id: string;
+  userId: string;
+  content: string;
+  createdAt: string;
+  username: string;
+  avatarUrl: string | null;
+}
+
+export interface SchoolHighlightEngagement {
+  reactionCounts: Record<string, number>;
+  myReaction: string | null;
+  comments: SchoolHighlightComment[];
+}
+
+interface HighlightReactionRow {
+  user_id: string;
+  emoji: string;
+}
+
+interface HighlightCommentRow {
+  id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+  author: {
+    username: string;
+    avatar_url: string | null;
+  } | Array<{
+    username: string;
+    avatar_url: string | null;
+  }> | null;
+}
+
+interface HighlightCommentInsertRow {
+  id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+}
+
+function highlightInteractionError(error: { code?: string; message: string }): Error {
+  if (error.code === "42P01" || error.code === "PGRST205") {
+    return new Error("Highlight reactions and comments need the school_highlight_interactions.sql migration.");
+  }
+  return new Error(error.message);
+}
+
+export async function fetchSchoolHighlightEngagement(highlightId: string): Promise<SchoolHighlightEngagement> {
+  const [viewerId, reactionsResult, commentsResult] = await Promise.all([
+    currentUserId(),
+    supabase
+      .from("school_highlight_reactions")
+      .select("user_id, emoji")
+      .eq("highlight_id", highlightId)
+      .returns<HighlightReactionRow[]>(),
+    supabase
+      .from("school_highlight_comments")
+      .select("id, user_id, content, created_at, author:profiles(username, avatar_url)")
+      .eq("highlight_id", highlightId)
+      .order("created_at", { ascending: true })
+      .returns<HighlightCommentRow[]>(),
+  ]);
+  if (reactionsResult.error) throw highlightInteractionError(reactionsResult.error);
+  if (commentsResult.error) throw highlightInteractionError(commentsResult.error);
+
+  const reactionCounts: Record<string, number> = {};
+  let myReaction: string | null = null;
+  for (const reaction of reactionsResult.data ?? []) {
+    reactionCounts[reaction.emoji] = (reactionCounts[reaction.emoji] ?? 0) + 1;
+    if (reaction.user_id === viewerId) myReaction = reaction.emoji;
+  }
+
+  return {
+    reactionCounts,
+    myReaction,
+    comments: (commentsResult.data ?? []).flatMap((comment) => {
+      const author = Array.isArray(comment.author) ? comment.author[0] ?? null : comment.author;
+      return author ? [{
+        id: comment.id,
+        userId: comment.user_id,
+        content: comment.content,
+        createdAt: comment.created_at,
+        username: author.username,
+        avatarUrl: author.avatar_url,
+      }] : [];
+    }),
+  };
+}
+
+export async function setSchoolHighlightReaction(highlightId: string, emoji: string | null): Promise<void> {
+  const userId = await requireUserId();
+  const request = emoji
+    ? supabase
+        .from("school_highlight_reactions")
+        .upsert({ highlight_id: highlightId, user_id: userId, emoji }, { onConflict: "highlight_id,user_id" })
+    : supabase
+        .from("school_highlight_reactions")
+        .delete()
+        .eq("highlight_id", highlightId)
+        .eq("user_id", userId);
+  const { error } = await request;
+  if (error) throw highlightInteractionError(error);
+}
+
+export async function addSchoolHighlightComment(
+  highlightId: string,
+  content: string,
+  author: { username: string; avatarUrl: string | null }
+): Promise<SchoolHighlightComment> {
+  const userId = await requireUserId();
+  const trimmedContent = content.trim();
+  if (!trimmedContent || trimmedContent.length > 280) {
+    throw new Error("Comments must be between 1 and 280 characters.");
+  }
+
+  const { data, error } = await supabase
+    .from("school_highlight_comments")
+    .insert({ highlight_id: highlightId, user_id: userId, content: trimmedContent })
+    .select("id, user_id, content, created_at")
+    .single<HighlightCommentInsertRow>();
+  if (error) throw highlightInteractionError(error);
+  return {
+    id: data.id,
+    userId: data.user_id,
+    content: data.content,
+    createdAt: data.created_at,
+    username: author.username,
+    avatarUrl: author.avatarUrl,
   };
 }
 
