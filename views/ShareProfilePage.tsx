@@ -21,6 +21,7 @@ import { VerifiedBadge } from "@/components/profile/VerifiedBadge";
 import type { PublicProfile } from "@/types/models";
 import { cloudflareMediaUrl } from "@/lib/mediaUrl";
 import { PROFILE_SHARE_HOOKS } from "@/lib/profileShareContent";
+import { inlineImagesForExport } from "@/lib/imageExport";
 
 const PROFILE_ORIGIN = "https://www.gistme.online";
 
@@ -49,6 +50,7 @@ function ShareAvatar({ profile }: { profile: PublicProfile }) {
           src={src}
           alt={`${profile.username}'s profile`}
           crossOrigin="anonymous"
+          loading="eager"
           onError={() => console.error(`Could not load the configured avatar for @${profile.username}.`)}
           className="absolute inset-0 size-full rounded-full object-cover"
         />
@@ -59,7 +61,9 @@ function ShareAvatar({ profile }: { profile: PublicProfile }) {
 
 function ShareSchool({ profile }: { profile: PublicProfile }) {
   const [failed, setFailed] = useState(false);
-  const src = profile.schoolCrest && !failed ? cloudflareMediaUrl(profile.schoolCrest) : null;
+  const src = profile.schoolCrest && !failed
+    ? `/api/profile-card/avatar?url=${encodeURIComponent(cloudflareMediaUrl(profile.schoolCrest))}`
+    : null;
   useEffect(() => setFailed(false), [profile.schoolCrest]);
 
   return (
@@ -71,6 +75,7 @@ function ShareSchool({ profile }: { profile: PublicProfile }) {
             src={src}
             alt=""
             crossOrigin="anonymous"
+            loading="eager"
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
             className="absolute inset-0 size-full object-cover"
@@ -133,7 +138,9 @@ export function ShareProfilePage({
     const card = cardRef.current;
     if (!profile || !card || downloading || !qrCode) return;
     setDownloading(true);
+    let restoreImages: (() => void) | null = null;
     try {
+      restoreImages = await inlineImagesForExport(card);
       await waitForCardAssets(card);
       const dataUrl = await toPng(card, { cacheBust: true, pixelRatio: 2 });
       const link = document.createElement("a");
@@ -145,6 +152,7 @@ export function ShareProfilePage({
       console.error("Could not export the profile card.", cause);
       toast("Could not download the profile card. Please try again.", "danger");
     } finally {
+      restoreImages?.();
       setDownloading(false);
     }
   };

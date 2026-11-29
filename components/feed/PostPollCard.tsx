@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toBlob } from "html-to-image";
 import { motion } from "framer-motion";
-import { Check, Clock3, Loader2 } from "lucide-react";
+import { Camera, Check, Clock3, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useAuthGateStore } from "@/store/authGateStore";
 import { castPollVote, fetchPollsForPosts } from "@/services/pollsService";
+import { inlineImagesForExport } from "@/lib/imageExport";
+import { cloudflareMediaUrl } from "@/lib/mediaUrl";
 import { supabase } from "@/lib/supabase";
 import { celebrateSuccess } from "@/lib/celebrations";
 import type { PostPoll } from "@/types/models";
@@ -14,14 +17,26 @@ import { springs } from "@/theme/tokens";
 
 const POLL_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
-export function PostPollCard({ postId, poll }: { postId: string; poll: PostPoll }) {
+export function PostPollCard({
+  postId,
+  poll,
+  schoolName,
+  schoolCrestUrl,
+}: {
+  postId: string;
+  poll: PostPoll;
+  schoolName: string;
+  schoolCrestUrl: string | null;
+}) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
   const openAuthGate = useAuthGateStore((state) => state.openAuthGate);
   const { toast } = useToast();
   const [results, setResults] = useState(poll);
   const [submitting, setSubmitting] = useState(false);
+  const [snapshotBusy, setSnapshotBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const snapshotRef = useRef<HTMLDivElement>(null);
   const expiresAt = Date.parse(poll.createdAt) + POLL_LIFETIME_MS;
   const remainingMs = Math.max(0, expiresAt - now);
   const remainingMinutes = Math.ceil(remainingMs / 60_000);
@@ -142,7 +157,122 @@ export function PostPollCard({ postId, poll }: { postId: string; poll: PostPoll 
 
   if (!Number.isFinite(expiresAt) || remainingMs === 0) return null;
 
+  const downloadSnapshot = (blob: Blob) => {
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `gistme-poll-${postId}.png`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  };
+
+  const createSnapshot = async (): Promise<Blob> => {
+    const card = snapshotRef.current;
+    if (!card) throw new Error("The poll snapshot is not ready.");
+    const restoreImages = await inlineImagesForExport(card);
+    try {
+      const blob = await toBlob(card, { cacheBust: true, pixelRatio: 2 });
+      if (!blob) throw new Error("Could not render the poll snapshot.");
+      return blob;
+    } finally {
+      restoreImages();
+    }
+  };
+
+  const shareSnapshot = async () => {
+    if (snapshotBusy) return;
+    setSnapshotBusy(true);
+    try {
+      const blob = await createSnapshot();
+      const file = new File([blob], `gistme-poll-${postId}.png`, { type: "image/png" });
+      const canShareFile =
+        typeof navigator.share === "function" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files: [file] });
+
+      if (!canShareFile) {
+        downloadSnapshot(blob);
+        toast("Poll snapshot downloaded.", "success");
+        return;
+      }
+
+      try {
+        await navigator.share({ files: [file], title: "GistMe Poll Snapshot", text: schoolName });
+        toast("Poll snapshot shared.", "success");
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        console.warn("Could not share the poll snapshot; downloading it instead.", error);
+        downloadSnapshot(blob);
+        toast("Could not open the share sheet. Snapshot downloaded instead.", "success");
+      }
+    } catch (error) {
+      console.error("Could not create the poll snapshot.", error);
+      toast(error instanceof Error ? error.message : "Could not create the poll snapshot.", "danger");
+    } finally {
+      setSnapshotBusy(false);
+    }
+  };
+
   return (
+    <>
+    <div
+      ref={snapshotRef}
+      aria-hidden="true"
+      className="pointer-events-none fixed left-[-10000px] top-0 z-[-1] w-[390px] bg-[#f5f3ff] p-5 font-sans"
+    >
+      <div className="overflow-hidden rounded-[26px] border border-violet-100 bg-white shadow-xl">
+        <div className="bg-gradient-to-r from-violet-700 via-indigo-700 to-fuchsia-700 px-5 py-4 text-white">
+          <p className="text-[11px] font-black uppercase tracking-[0.2em]">GistMe · Poll Snapshot</p>
+        </div>
+        <div className="p-5">
+          <div className="mb-5 flex items-center gap-3">
+            <span className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-violet-50 text-xs font-black text-violet-800">
+              {schoolName.slice(0, 3).toUpperCase()}
+              {schoolCrestUrl && (
+                <img
+                  src={`/api/profile-card/avatar?url=${encodeURIComponent(cloudflareMediaUrl(schoolCrestUrl))}`}
+                  alt=""
+                  crossOrigin="anonymous"
+                  loading="eager"
+                  onError={(event) => {
+                    event.currentTarget.style.display = "none";
+                  }}
+                  className="absolute inset-0 size-full object-cover"
+                />
+              )}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[10px] font-black uppercase tracking-wider text-violet-700">School poll</span>
+              <span className="block truncate text-sm font-extrabold text-slate-800">{schoolName}</span>
+            </span>
+          </div>
+          <h2 className="text-xl font-black leading-snug text-slate-950">{results.question}</h2>
+          <div className="mt-5 space-y-3">
+            {results.options.map((option) => {
+              const percentage = results.totalVotes > 0
+                ? Math.round((option.voteCount / results.totalVotes) * 100)
+                : 0;
+              return (
+                <div key={option.id}>
+                  <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+                    <span className="truncate font-bold text-slate-800">{option.text}</span>
+                    <span className="shrink-0 font-black tabular-nums text-violet-800">{percentage}%</span>
+                  </div>
+                  <div className="h-2.5 overflow-hidden rounded-full bg-violet-100">
+                    <div className="h-full rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-500" style={{ width: `${percentage}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+            <span className="text-xs font-bold text-slate-500">Total votes</span>
+            <span className="text-sm font-black tabular-nums text-slate-950">{results.totalVotes.toLocaleString()}</span>
+          </div>
+          <p className="mt-4 text-center text-[10px] font-black uppercase tracking-[0.18em] text-violet-700">gistme.online</p>
+        </div>
+      </div>
+    </div>
     <section className="mt-3 rounded-2xl border border-line bg-card p-3" aria-label="Poll">
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-sm font-extrabold leading-snug text-ink">{results.question}</h3>
@@ -208,6 +338,18 @@ export function PostPollCard({ postId, poll }: { postId: string; poll: PostPoll 
         {results.totalVotes.toLocaleString()} {results.totalVotes === 1 ? "vote" : "votes"}
         {results.votedOptionId && " · You can change your vote"}
       </p>
+      <button
+        type="button"
+        onClick={() => void shareSnapshot()}
+        disabled={snapshotBusy}
+        className="mt-2 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 text-xs font-extrabold text-violet-800 transition hover:bg-violet-100 disabled:cursor-wait disabled:opacity-60"
+      >
+        {snapshotBusy
+          ? <Loader2 size={14} className="animate-spin" aria-hidden />
+          : <Camera size={14} aria-hidden />}
+        {snapshotBusy ? "Preparing snapshot…" : "Snapshot"}
+      </button>
     </section>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from "react";
-import { Bell, Download, Share, Smartphone, Wifi, X, Zap } from "lucide-react";
+import { Bell, Download, Share, Wifi, X, Zap } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -22,6 +22,14 @@ function isIOSDevice(): boolean {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
+function isIOSSafari(): boolean {
+  const userAgent = navigator.userAgent;
+  const safari = /safari/i.test(userAgent) &&
+    !/(crios|fxios|edgios|opios|duckduckgo)/i.test(userAgent);
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone;
+  return isIOSDevice() && safari && standalone !== true && !isStandalone();
+}
+
 export function PWAInstallPrompt() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [visible, setVisible] = useState(false);
@@ -37,8 +45,9 @@ export function PWAInstallPrompt() {
     }
     if (isStandalone() || Date.now() - dismissedAt < DISMISS_FOR_MS) return;
 
-    setIos(isIOSDevice());
-    if (isIOSDevice()) setVisible(true);
+    const iosSafari = isIOSSafari();
+    setIos(iosSafari);
+    if (iosSafari) setVisible(true);
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -68,8 +77,25 @@ export function PWAInstallPrompt() {
   };
 
   const install = async () => {
-    if (!installPrompt) {
+    if (ios) {
       setShowIOSSteps(true);
+      if (typeof navigator.share === "function") {
+        try {
+          void navigator.share({
+            title: "GistMe",
+            url: window.location.origin,
+          }).catch((error: unknown) => {
+            if (error instanceof DOMException && error.name === "AbortError") return;
+            console.warn("Could not open the iOS share sheet.", error);
+          });
+        } catch (error) {
+          console.warn("Could not open the iOS share sheet.", error);
+        }
+      }
+      return;
+    }
+
+    if (!installPrompt) {
       return;
     }
 
@@ -111,9 +137,16 @@ export function PWAInstallPrompt() {
                 <li className="flex items-start gap-2"><Wifi size={14} className="mt-0.5 shrink-0 text-emerald-300" aria-hidden /><span><strong className="text-white">📱 Seamless offline experience:</strong> Smooth use around campus.</span></li>
               </ul>
               {ios && showIOSSteps && (
-                <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-white/85">
-                  Tap <Share size={14} aria-hidden /> Share, then choose “Add to Home Screen”.
-                </p>
+                <ol className="mt-3 grid gap-2 rounded-xl border border-white/10 bg-white/5 p-3 text-xs font-semibold leading-relaxed text-white/90">
+                  <li className="flex items-start gap-2">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-violet-500 text-[10px] font-black">1</span>
+                    <span>Tap the <Share size={13} className="inline-block align-[-2px]" aria-hidden /> <strong>Share</strong> icon in Safari.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-violet-500 text-[10px] font-black">2</span>
+                    <span>Scroll down and tap <strong>Add to Home Screen</strong>.</span>
+                  </li>
+                </ol>
               )}
             </div>
             <button

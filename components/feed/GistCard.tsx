@@ -447,7 +447,14 @@ export const GistCard = memo(function GistCard({ post, onRemoved }: GistCardProp
           </button>
         )}
 
-        {post.poll && <PostPollCard postId={post.id} poll={post.poll} />}
+        {post.poll && (
+          <PostPollCard
+            postId={post.id}
+            poll={post.poll}
+            schoolName={post.schoolName}
+            schoolCrestUrl={post.schoolCrest}
+          />
+        )}
 
         {media.length > 0 && (
           <PostCardMediaCarousel
