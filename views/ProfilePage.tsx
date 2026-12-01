@@ -298,6 +298,7 @@ export function ProfilePage() {
           <Avatar
             name={profile.username}
             src={profile.avatarUrl}
+            userId={profile.id}
             size="3xl"
             className="size-20 sm:size-28"
             viewable

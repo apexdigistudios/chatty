@@ -156,7 +156,7 @@ export function SidebarNav() {
               href="/profile"
               className="flex items-center gap-2.5 rounded-xl px-1 py-1 transition-colors hover:bg-page"
             >
-              <Avatar name={profile.username} src={profile.avatarUrl} size="md" ring online />
+              <Avatar name={profile.username} src={profile.avatarUrl} userId={profile.id} size="md" ring />
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-center gap-1">
                   <span className="truncate text-xs font-black text-ink">@{profile.username}</span>

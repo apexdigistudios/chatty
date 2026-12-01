@@ -18,6 +18,7 @@ import { SEOHead } from "@/components/seo/SEOHead";
 import { SetupGate } from "@/components/SetupGate";
 import { ToastProvider, ToastViewport } from "@/components/ui/Toast";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { OnlinePresenceProvider } from "@/context/OnlinePresenceContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { useGistStore } from "@/store/gistStore";
@@ -165,9 +166,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <ToastProvider>
-          <RoutedApp>{children}</RoutedApp>
-        </ToastProvider>
+        <OnlinePresenceProvider>
+          <ToastProvider>
+            <RoutedApp>{children}</RoutedApp>
+          </ToastProvider>
+        </OnlinePresenceProvider>
       </AuthProvider>
     </ThemeProvider>
   );

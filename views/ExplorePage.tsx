@@ -202,7 +202,7 @@ export function ExplorePage({
                 {people.map((student) => (
                   <Card key={student.id} interactive>
                     <CardBody className="flex items-center gap-3 px-3.5 py-3.5">
-                      <Avatar name={student.username} src={student.avatarUrl} size="lg" />
+                      <Avatar name={student.username} src={student.avatarUrl} userId={student.id} size="lg" />
                       <div className="min-w-0 flex-1">
                         <p className="flex min-w-0 items-center gap-1.5 truncate text-[13px] font-extrabold text-ink">
                           <Link to={`/profile/${student.id}`} className="truncate hover:text-brand-deep hover:underline">

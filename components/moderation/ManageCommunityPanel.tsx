@@ -202,7 +202,7 @@ export function ManageCommunityPanel({ school }: ManageCommunityPanelProps) {
           <div className="divide-y-2 divide-line overflow-hidden rounded-2xl border-2 border-line bg-card">
             {visiblePosts.map((post) => (
               <div key={post.id} className="flex items-start gap-3 px-3.5 py-3.5">
-                <Avatar name={post.authorName} src={post.authorAvatar} size="md" />
+                <Avatar name={post.authorName} src={post.authorAvatar} userId={post.authorId} size="md" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-xs font-extrabold text-ink">@{post.authorName}</span>

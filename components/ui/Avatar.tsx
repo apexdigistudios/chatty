@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { defaultAvatarUrl } from "@/lib/media";
 import { cn } from "@/utils/cn";
 import { SafeImage } from "@/components/common/SafeImage";
+import { useOnlineStatus } from "@/context/OnlinePresenceContext";
 
 export type AvatarSize = "sm" | "md" | "lg" | "xl" | "2xl" | "3xl";
 
@@ -15,6 +16,8 @@ export interface AvatarProps {
   name: string;
   /** Storage URL of the student's uploaded photo. */
   src?: string | null;
+  userId?: string | null;
+  lastSeenAt?: string | null;
   size?: AvatarSize;
   online?: boolean;
   ring?: boolean;
@@ -44,6 +47,8 @@ const dotClasses: Record<AvatarSize, string> = {
 export function Avatar({
   name,
   src,
+  userId,
+  lastSeenAt,
   size = "md",
   online = false,
   ring = false,
@@ -52,6 +57,8 @@ export function Avatar({
 }: AvatarProps) {
   const primary = src || defaultAvatarUrl(name);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const isPresent = useOnlineStatus(userId, lastSeenAt);
+  const showOnline = online || isPresent;
 
   useEffect(() => {
     if (!viewerOpen) return;
@@ -107,10 +114,12 @@ export function Avatar({
         />
       </motion.span>
 
-      {online && (
+      {showOnline && (
         <span
           className={cn("absolute -bottom-0.5 -right-0.5 rounded-full border-solid border-card bg-success", dotClasses[size])}
           title="Online now"
+          role="status"
+          aria-label={`${name} is online`}
         >
           <motion.span
             className="absolute inset-0 rounded-full bg-success"

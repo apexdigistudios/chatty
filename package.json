@@ -16,6 +16,8 @@
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
     "@fontsource-variable/nunito": "^5.3.0",
+    "@hugeicons/core-free-icons": "^4.4.0",
+    "@hugeicons/react": "^1.1.10",
     "@paystack/inline-js": "^2.28.0",
     "@supabase/supabase-js": "^2.109.0",
     "@vercel/analytics": "^2.0.1",

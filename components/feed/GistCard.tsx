@@ -307,7 +307,7 @@ export const GistCard = memo(function GistCard({ post, onRemoved }: GistCardProp
             aria-label={`View @${post.authorName}'s public profile`}
             className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
           >
-            <Avatar name={post.authorName} src={post.authorAvatar} size="md" />
+            <Avatar name={post.authorName} src={post.authorAvatar} userId={post.authorId} size="md" />
           </Link>
         </ProfileHoverCard>
         <div className="min-w-0 flex-1 pt-0.5">

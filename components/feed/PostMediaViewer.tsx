@@ -176,7 +176,7 @@ export function PostMediaViewer({
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-5">
                 <div className="flex items-center gap-3 pr-11">
                   <Link to={`/profile/${post.authorId}`} onClick={onClose} className="shrink-0 rounded-full">
-                    <Avatar name={post.authorName} src={post.authorAvatar} size="md" />
+                    <Avatar name={post.authorName} src={post.authorAvatar} userId={post.authorId} size="md" />
                   </Link>
                   <div className="min-w-0">
                     <div className="flex min-w-0 items-center gap-1.5">

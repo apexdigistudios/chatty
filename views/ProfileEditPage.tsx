@@ -180,7 +180,7 @@ export function ProfileEditPage() {
         <CardBody className="p-5 sm:p-7">
           <div className="mb-6 flex items-center gap-4">
             <div className="relative">
-              <Avatar name={username || profile.username} src={avatarUrl} size="2xl" />
+              <Avatar name={username || profile.username} src={avatarUrl} userId={profile.id} size="2xl" />
               <button
                 type="button"
                 onClick={() => avatarInputRef.current?.click()}

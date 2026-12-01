@@ -441,7 +441,7 @@ function NotificationRow({
         {/* Actor avatar or category medallion */}
         <span className="relative shrink-0">
           {item.actorAvatar ? (
-            <Avatar name={item.actorName} src={item.actorAvatar} size="md" />
+            <Avatar name={item.actorName} src={item.actorAvatar} userId={item.actorId} size="md" />
           ) : (
             <span
               className={cn(

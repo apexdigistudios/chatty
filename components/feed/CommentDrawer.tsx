@@ -156,7 +156,7 @@ export function CommentDrawer() {
           transition={springs.gentle}
           className="flex items-start gap-3 rounded-2xl border-2 border-line bg-page p-3"
         >
-          <Avatar name={comment.authorName} src={comment.authorAvatar} size="md" />
+          <Avatar name={comment.authorName} src={comment.authorAvatar} userId={comment.authorId} size="md" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <Link
@@ -286,7 +286,7 @@ export function CommentDrawer() {
 
               {activePost ? (
                 <div className="mt-3 flex items-center gap-2.5 rounded-2xl border border-line bg-page px-3 py-2">
-                  <Avatar name={activePost.authorName} src={activePost.authorAvatar} size="sm" />
+                  <Avatar name={activePost.authorName} src={activePost.authorAvatar} userId={activePost.authorId} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <Link to={`/profile/${activePost.authorId}`} onClick={closeComments} className="truncate text-xs font-extrabold text-ink hover:text-brand-deep hover:underline">
@@ -363,7 +363,7 @@ export function CommentDrawer() {
                 ))}
               </div>
               <div className="flex items-center gap-2.5">
-                <Avatar name={profile?.username ?? "you"} src={profile?.avatarUrl} size="md" ring />
+                <Avatar name={profile?.username ?? "you"} src={profile?.avatarUrl} userId={profile?.id} size="md" ring />
                 <label className="min-w-0 flex-1">
                   <span className="sr-only">Write a comment</span>
                   <input

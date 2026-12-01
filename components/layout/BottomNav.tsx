@@ -95,7 +95,7 @@ export function BottomNav({
                 }`}
               >
                 {isProfile && user ? (
-                  <Avatar name={profile?.username ?? "you"} src={profile?.avatarUrl} size="sm" />
+                  <Avatar name={profile?.username ?? "you"} src={profile?.avatarUrl} userId={profile?.id} size="sm" />
                 ) : (
                   <Icon size={22} strokeWidth={isActive || create ? 2.65 : 2.3} className="dark:text-white" aria-hidden />
                 )}

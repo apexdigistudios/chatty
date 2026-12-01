@@ -38,10 +38,31 @@ create table if not exists public.profiles (
   avatar_url  text,
   cover_url   text,
   bio         text not null default '' check (char_length(bio) <= 160),
+  last_seen_at timestamptz,
   is_admin    boolean not null default false,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+
+create or replace function public.touch_my_last_seen()
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required';
+  end if;
+
+  update public.profiles
+  set last_seen_at = statement_timestamp()
+  where id = auth.uid();
+end;
+$$;
+
+revoke all on function public.touch_my_last_seen() from public, anon;
+grant execute on function public.touch_my_last_seen() to authenticated;
 
 alter table public.schools
   drop constraint if exists schools_creator_id_fkey;

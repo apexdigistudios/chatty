@@ -125,7 +125,7 @@ export function ProfileHoverCard({
           className="absolute left-0 top-full z-70 mt-2 w-72 rounded-2xl border-2 border-line bg-card p-4 text-left shadow-[0_8px_28px_rgba(0,0,0,0.2)]"
         >
           <span className="flex items-start gap-3">
-            <Avatar name={username} src={avatarUrl} size="lg" />
+            <Avatar name={username} src={avatarUrl} userId={isSeed ? undefined : userId} size="lg" />
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-1">
                 <Link

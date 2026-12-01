@@ -817,6 +817,7 @@ function SpotlightSlide({
           <Avatar
             name={post?.authorName ?? confession?.seedUsername ?? "Anonymous"}
             src={post?.authorAvatar ?? confession?.seedAvatarUrl}
+            userId={post?.authorId}
             size="md"
           />
         </Link>

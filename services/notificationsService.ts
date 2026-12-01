@@ -24,6 +24,7 @@ export interface AppNotification {
   kind: NotificationKind;
   category: NotificationCategory;
   /** Who triggered it. Campus news and shoutouts always have an actor. */
+  actorId?: string | null;
   actorName: string;
   actorAvatar: string | null;
   actorSchoolShort: string | null;
@@ -165,7 +166,7 @@ async function fetchLikeNotifications(userId: string): Promise<AppNotification[]
   // Group every like by post so one viral gist cannot flood the drawer.
   const grouped = new Map<
     string,
-    { post: NonNullable<RawLike["post"]>; actors: Array<{ name: string; avatar: string | null; school: string | null }>; newest: string; sampleId: string }
+    { post: NonNullable<RawLike["post"]>; actors: Array<{ id: string; name: string; avatar: string | null; school: string | null }>; newest: string; sampleId: string }
   >();
 
   for (const row of rows) {
@@ -176,12 +177,13 @@ async function fetchLikeNotifications(userId: string): Promise<AppNotification[]
 
     const existing = grouped.get(post.id);
     const actor = {
+      id: liker.id,
       name: liker.username,
       avatar: liker.avatar_url,
       school: liker.school ? shortNameOf(liker.school.name) : null,
     };
     if (existing) {
-      if (!existing.actors.some((item) => item.name === actor.name)) existing.actors.push(actor);
+      if (!existing.actors.some((item) => item.id === actor.id)) existing.actors.push(actor);
       if (row.created_at > existing.newest) {
         existing.newest = row.created_at;
         existing.sampleId = row.id;
@@ -201,6 +203,7 @@ async function fetchLikeNotifications(userId: string): Promise<AppNotification[]
       id: `like:${sampleId}`,
       kind: "like" as const,
       category: "interactions" as const,
+      actorId: first!.id,
       actorName: first!.name,
       actorAvatar: first!.avatar,
       actorSchoolShort: first!.school,
@@ -235,6 +238,7 @@ async function fetchCommentNotifications(userId: string): Promise<AppNotificatio
       id: `comment:${row.id}`,
       kind: "comment" as const,
       category: "interactions" as const,
+      actorId: row.author?.id ?? null,
       actorName: row.author?.username ?? "A student",
       actorAvatar: row.author?.avatar_url ?? null,
       actorSchoolShort: row.author?.school ? shortNameOf(row.author.school.name) : null,
@@ -253,6 +257,7 @@ async function fetchShoutoutNotifications(profile: Profile): Promise<AppNotifica
     id: `shoutout:${letter.id}`,
     kind: "shoutout" as const,
     category: "shoutouts" as const,
+    actorId: letter.senderId,
     actorName: letter.senderName || "A student",
     actorAvatar: null,
     actorSchoolShort: null,
@@ -288,6 +293,7 @@ async function fetchCampusNews(profile: Profile): Promise<AppNotification[]> {
       id: `campus:${row.id}`,
       kind: "campus_post" as const,
       category: "campus" as const,
+      actorId: row.user_id,
       actorName: row.author?.username ?? "A student",
       actorAvatar: row.author?.avatar_url ?? null,
       actorSchoolShort: row.school ? shortNameOf(row.school.name) : null,

@@ -174,7 +174,7 @@ export function PostActionMenu({ post, open, onClose, canDelete, onDeleted, onSh
           {view === "main" ? (
             <>
               <div className="flex items-center gap-2.5 border-b-2 border-line px-1.5 pb-2 pt-0.5">
-                <Avatar name={post.authorName} src={post.authorAvatar} size="sm" />
+                <Avatar name={post.authorName} src={post.authorAvatar} userId={post.authorId} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[11px] font-extrabold text-ink">@{post.authorName}</p>
                   <p className="truncate text-[10px] font-semibold text-ink-muted">

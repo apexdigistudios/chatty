@@ -91,7 +91,7 @@ export function UniversalSearch() {
           onClick={() => setFocused(false)}
           className="flex min-h-14 items-center gap-2.5 border-b border-line/70 px-3 py-2.5 last:border-0 hover:bg-page focus-visible:outline-none focus-visible:bg-page"
         >
-          <Avatar name={result.profile.username} src={result.profile.avatarUrl} size="sm" />
+          <Avatar name={result.profile.username} src={result.profile.avatarUrl} userId={result.profile.id} size="sm" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-extrabold text-ink">{result.label}</span>
             <span className="block truncate text-[10px] font-semibold text-ink-muted">@{result.profile.username} · Profile</span>
@@ -105,7 +105,7 @@ export function UniversalSearch() {
           onClick={() => setFocused(false)}
           className="flex min-h-14 items-center gap-2.5 border-b border-line/70 px-3 py-2.5 last:border-0 hover:bg-page focus-visible:outline-none focus-visible:bg-page"
         >
-          <Avatar name={result.post.authorName} src={result.post.authorAvatar} size="sm" />
+          <Avatar name={result.post.authorName} src={result.post.authorAvatar} userId={result.post.authorId} size="sm" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-extrabold text-ink">{result.label}</span>
             <span className="block truncate text-[10px] font-semibold text-ink-muted">Gist · @{result.post.authorName}</span>

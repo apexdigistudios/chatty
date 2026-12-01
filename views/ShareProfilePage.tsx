@@ -8,7 +8,6 @@ import {
   Check,
   Copy,
   Download,
-  GraduationCap,
   ExternalLink,
   MessageCircle,
   Megaphone,
@@ -18,6 +17,9 @@ import { Link } from "@/lib/router";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { VerifiedBadge } from "@/components/profile/VerifiedBadge";
+import ProfileCard from "@/components/profile/ProfileCard";
+import { useOnlineStatus } from "@/context/OnlinePresenceContext";
+import { defaultAvatarUrl } from "@/lib/media";
 import type { PublicProfile } from "@/types/models";
 import { cloudflareMediaUrl } from "@/lib/mediaUrl";
 import { PROFILE_SHARE_HOOKS } from "@/lib/profileShareContent";
@@ -35,58 +37,6 @@ async function waitForCardAssets(card: HTMLElement): Promise<void> {
   });
 }
 
-function ShareAvatar({ profile }: { profile: PublicProfile }) {
-  const initials = (profile.fullName?.trim() || profile.username).slice(0, 2).toUpperCase();
-  const avatarUrl = profile.avatarUrl?.trim();
-  const src = avatarUrl
-    ? `/api/profile-card/avatar?url=${encodeURIComponent(cloudflareMediaUrl(avatarUrl))}`
-    : null;
-
-  return (
-    <div className="relative mx-auto flex size-24 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-brand-deep text-2xl font-black text-white shadow-xl ring-4 ring-brand/20">
-      {!src && <span aria-hidden="true">{initials}</span>}
-      {src && (
-        <img
-          src={src}
-          alt={`${profile.username}'s profile`}
-          crossOrigin="anonymous"
-          loading="eager"
-          onError={() => console.error(`Could not load the configured avatar for @${profile.username}.`)}
-          className="absolute inset-0 size-full rounded-full object-cover"
-        />
-      )}
-    </div>
-  );
-}
-
-function ShareSchool({ profile }: { profile: PublicProfile }) {
-  const [failed, setFailed] = useState(false);
-  const src = profile.schoolCrest && !failed
-    ? `/api/profile-card/avatar?url=${encodeURIComponent(cloudflareMediaUrl(profile.schoolCrest))}`
-    : null;
-  useEffect(() => setFailed(false), [profile.schoolCrest]);
-
-  return (
-    <span className="inline-flex max-w-full items-center gap-1.5 text-xs font-extrabold text-indigo-900">
-      <span className="relative flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md bg-indigo-50 text-indigo-700">
-        <GraduationCap size={15} aria-hidden />
-        {src ? (
-          <img
-            src={src}
-            alt=""
-            crossOrigin="anonymous"
-            loading="eager"
-            referrerPolicy="no-referrer"
-            onError={() => setFailed(true)}
-            className="absolute inset-0 size-full object-cover"
-          />
-        ) : null}
-      </span>
-      <span className="max-w-[200px] truncate">{profile.schoolName || "Campus community"}</span>
-    </span>
-  );
-}
-
 export function ShareProfilePage({
   profile,
   error,
@@ -98,6 +48,7 @@ export function ShareProfilePage({
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
+  const isOnline = useOnlineStatus(profile?.id);
   const profileUrl = profile
     ? `${PROFILE_ORIGIN}/profile/${encodeURIComponent(profile.username)}`
     : "";
@@ -173,6 +124,12 @@ export function ShareProfilePage({
   }
 
   const displayName = profile.fullName?.trim() || profile.username;
+  const avatarSource = profile.avatarUrl?.trim() || defaultAvatarUrl(profile.username);
+  const avatarUrl = `/api/profile-card/avatar?url=${encodeURIComponent(cloudflareMediaUrl(avatarSource))}`;
+  const cardTitle = [profile.schoolName, profile.bio.trim()]
+    .filter((value): value is string => Boolean(value))
+    .join(" · ")
+    .slice(0, 120);
   const message = `Check out ${displayName}'s profile on Gist me! ${profileUrl}`;
 
   return (
@@ -187,57 +144,72 @@ export function ShareProfilePage({
         </Link>
         <div className="ml-3">
           <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-brand-deep">Profile sharing</p>
-          <h1 className="text-lg font-black text-ink">Your share card</h1>
+          <h1 className="text-lg font-black text-ink">{displayName}&apos;s share card</h1>
         </div>
       </div>
 
       <section
         ref={cardRef}
         aria-label={`${displayName}'s QR profile card`}
-        className="relative w-full max-w-[390px] overflow-hidden rounded-[2rem] border border-white/60 bg-white p-6 text-center shadow-[0_24px_70px_rgba(27,31,59,0.2)] sm:p-8"
+        className="flex w-full max-w-[390px] flex-col items-center overflow-hidden rounded-[2rem] border border-white/10 bg-[#17151d] px-4 py-5 text-center shadow-[0_24px_70px_rgba(27,31,59,0.3)] sm:px-6"
       >
-        <div className="absolute inset-x-0 top-0 h-36 bg-gradient-to-br from-brand-deep via-indigo-700 to-violet-600" aria-hidden />
-        <div className="relative">
-          <div className="mb-10 flex items-center justify-between text-white">
-            <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-wide">
-              <span className="size-2 rounded-full bg-white" aria-hidden /> gist me
-            </span>
-            <span className="rounded-full border border-white/35 bg-white/15 px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider">Student profile</span>
-          </div>
-          <ShareAvatar profile={profile} />
-          <h2 className="mt-4 flex flex-wrap items-center justify-center gap-1.5 text-xl font-black tracking-tight text-slate-950">
-            {displayName}
-            <VerifiedBadge
-              isVerified={profile.isVerified === true}
-              verifiedExpiresAt={profile.verifiedExpiresAt}
-              verifiedTitle={profile.verifiedTitle}
-            />
-          </h2>
-          <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-            <p className="text-sm font-bold text-slate-500">@{profile.username}</p>
-            <ShareSchool profile={profile} />
-          </div>
-          <div className="mx-auto mt-5 flex size-[204px] items-center justify-center rounded-2xl border border-slate-200 bg-white p-2 shadow-inner">
+        <div className="mb-4 flex w-full max-w-[340px] items-center justify-between text-white">
+          <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-wide">
+            <span className="size-2 rounded-full bg-brand" aria-hidden /> gist me
+          </span>
+          <span className="rounded-full border border-white/20 bg-white/5 px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider">Student profile</span>
+        </div>
+        <ProfileCard
+          avatarUrl={avatarUrl}
+          miniAvatarUrl={avatarUrl}
+          name={displayName}
+          title={cardTitle}
+          handle={profile.username}
+          status={isOnline ? "Online" : "Offline"}
+          statusColor={isOnline ? "#22c55e" : "#94a3b8"}
+          contactText="View profile"
+          onContactClick={() => window.open(profileUrl, "_blank", "noopener,noreferrer")}
+          theme="dark"
+          intro={false}
+          className="w-full"
+        />
+        <div className="mt-4 flex w-full max-w-[340px] items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-left">
+          <div className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
             {qrCode ? (
-              <img src={qrCode} alt={`QR code linking to ${profileUrl}`} className="size-full" />
+              <img
+                src={qrCode}
+                alt={`QR code linking to ${profileUrl}`}
+                loading="eager"
+                className="size-full"
+              />
             ) : (
               <div className="size-8 animate-pulse rounded-lg bg-slate-100" aria-label="Generating QR code" />
             )}
           </div>
-          <p className="mt-2 text-[10px] font-bold text-slate-500">Scan to view profile</p>
-          <ul className="mx-auto mt-4 flex w-fit max-w-full flex-col gap-1.5 text-left">
-            {PROFILE_SHARE_HOOKS.map((hook) => (
-              <li key={hook} className="flex items-start gap-2 text-[10px] font-extrabold leading-snug text-slate-700">
-                <Check size={13} strokeWidth={3} className="mt-px shrink-0 text-emerald-600" aria-hidden />
-                <span>{hook}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 flex items-center justify-center gap-1.5 text-[9px] font-black uppercase tracking-[0.16em] text-indigo-700">
-            <Megaphone size={13} aria-hidden />
-            Find your campus on Gist me
-            <MessageCircle size={13} aria-hidden />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <p className="truncate text-sm font-black text-white">@{profile.username}</p>
+              <VerifiedBadge
+                isVerified={profile.isVerified === true}
+                verifiedExpiresAt={profile.verifiedExpiresAt}
+                verifiedTitle={profile.verifiedTitle}
+              />
+            </div>
+            <p className="mt-1 text-[10px] font-semibold text-white/65">Scan to view profile</p>
+            <ul className="mt-2 flex flex-col gap-1">
+              {PROFILE_SHARE_HOOKS.map((hook) => (
+                <li key={hook} className="flex items-start gap-1.5 text-[9px] font-bold leading-snug text-white/80">
+                  <Check size={11} strokeWidth={3} className="mt-px shrink-0 text-emerald-400" aria-hidden />
+                  <span>{hook}</span>
+                </li>
+              ))}
+            </ul>
           </div>
+        </div>
+        <div className="mt-3 flex items-center justify-center gap-1.5 text-[9px] font-black uppercase tracking-[0.16em] text-violet-200">
+          <Megaphone size={13} aria-hidden />
+          Find your campus on Gist me
+          <MessageCircle size={13} aria-hidden />
         </div>
       </section>
 

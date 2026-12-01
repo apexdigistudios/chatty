@@ -613,7 +613,7 @@ export function AdminDashboard() {
                   return (
                     <Card key={profile.id}>
                       <CardBody className="flex flex-wrap items-center gap-3 py-3">
-                        <Avatar name={profile.username} src={profile.avatarUrl} size="sm" />
+                        <Avatar name={profile.username} src={profile.avatarUrl} userId={profile.id} size="sm" />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="truncate text-xs font-extrabold text-ink">@{profile.username}</span>
@@ -698,7 +698,7 @@ export function AdminDashboard() {
 
                 {selectedAuthor && (
                   <div className="flex items-center gap-2 rounded-xl border-2 border-warning-soft bg-warning-wash px-3 py-2">
-                    <Avatar name={selectedAuthor.username} src={selectedAuthor.avatarUrl} size="sm" />
+                    <Avatar name={selectedAuthor.username} src={selectedAuthor.avatarUrl} userId={selectedAuthor.id} size="sm" />
                     <span className="text-xs font-bold text-warning-deep">Publishing as synthetic @{selectedAuthor.username}</span>
                   </div>
                 )}
@@ -876,7 +876,7 @@ export function AdminDashboard() {
                     </p>
                   ) : ambassadorResults.map((profile) => (
                     <div key={profile.id} className="flex items-center gap-3 rounded-xl border border-line bg-card p-3">
-                      <Avatar name={profile.fullName || profile.username} src={profile.avatarUrl} size="md" />
+                      <Avatar name={profile.fullName || profile.username} src={profile.avatarUrl} userId={profile.id} size="md" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-extrabold text-ink">{profile.fullName || profile.username}</p>
                         <p className="truncate text-[11px] font-semibold text-ink-muted">@{profile.username}</p>
@@ -912,7 +912,7 @@ export function AdminDashboard() {
               <div className="space-y-2">
                 {ambassadors.map((profile) => (
                   <div key={profile.id} className="flex items-center gap-3 rounded-xl border border-line bg-card p-3">
-                    <Avatar name={profile.fullName || profile.username} src={profile.avatarUrl} size="md" />
+                    <Avatar name={profile.fullName || profile.username} src={profile.avatarUrl} userId={profile.id} size="md" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-extrabold text-ink">{profile.fullName || profile.username}</p>
                       <p className="flex items-center gap-1 truncate text-[11px] font-semibold text-ink-muted">

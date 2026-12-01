@@ -416,7 +416,7 @@ export function ShoutoutCreatePage() {
                         <p className="px-2 py-1 text-[9px] font-black uppercase tracking-wider text-ink-muted">Students at {school?.shortName ?? "this SHS"}</p>
                         {suggestions.map((student) => (
                           <button key={student.id} type="button" onClick={() => selectSuggestion(student)} className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-page">
-                            <Avatar name={student.username} src={student.avatarUrl} size="sm" />
+                            <Avatar name={student.username} src={student.avatarUrl} userId={student.id} size="sm" />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-xs font-extrabold text-ink">{student.fullName || student.username}</span>
                               <span className="flex min-w-0 items-center gap-1 text-[10px] font-semibold text-ink-muted">
@@ -455,7 +455,7 @@ export function ShoutoutCreatePage() {
                         transition={springs.bouncy}
                         className="flex items-center gap-3 rounded-2xl border-2 border-success bg-success-wash p-3"
                       >
-                        <Avatar name={recipientName} src={recipientAvatar} size="lg" ring />
+                        <Avatar name={recipientName} src={recipientAvatar} userId={recipientUserId} size="lg" ring />
                         <div className="min-w-0 flex-1">
                           <p className="flex items-center gap-1.5 truncate text-sm font-extrabold text-ink">
                             <CheckCircle2 size={15} className="shrink-0 text-success" aria-hidden />

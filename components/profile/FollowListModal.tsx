@@ -124,7 +124,7 @@ export function FollowListModal({ profileId, relation, onClose }: FollowListModa
                   onClick={onClose}
                   className="flex min-w-0 flex-1 items-center gap-3"
                 >
-                  <Avatar name={profile.username} src={profile.avatarUrl} size="md" />
+                  <Avatar name={profile.username} src={profile.avatarUrl} userId={profile.id} size="md" />
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-1">
                       <span className="truncate text-sm font-extrabold text-ink">{profile.fullName || `@${profile.username}`}</span>

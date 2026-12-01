@@ -507,7 +507,7 @@ export function SchoolHighlightsReel({
             >
               <span className="flex size-[62px] items-center justify-center rounded-full bg-gradient-to-br from-[#8B5CF6] via-[#6D28D9] to-[#C4B5FD] p-[3px] shadow-[0_0_14px_rgba(139,92,246,0.4)]">
                 <span className="flex size-full items-center justify-center rounded-full border-2 border-card bg-card">
-                  <Avatar name={highlight.author.username} src={highlight.author.avatarUrl} size="md" />
+                  <Avatar name={highlight.author.username} src={highlight.author.avatarUrl} userId={highlight.author.id} size="md" />
                 </span>
               </span>
               <span className="flex max-w-full items-center gap-0.5 truncate text-[10px] font-bold text-ink">
@@ -609,7 +609,7 @@ export function SchoolHighlightsReel({
                 ))}
               </div>
               <div className="flex items-center gap-2">
-                <Avatar name={activeStory.author.username} src={activeStory.author.avatarUrl} size="sm" />
+                <Avatar name={activeStory.author.username} src={activeStory.author.avatarUrl} userId={activeStory.author.id} size="sm" />
                 <span className="text-sm font-extrabold">{activeStory.author.username}</span>
                 <VerifiedBadge
                   isVerified={activeStory.author.isVerified}
@@ -711,7 +711,7 @@ export function SchoolHighlightsReel({
                     <p className="text-xs font-semibold text-white/70">No comments yet. Start the conversation.</p>
                   ) : engagement.comments.map((comment) => (
                     <div key={comment.id} className="flex items-start gap-2">
-                      <Avatar name={comment.username} src={comment.avatarUrl} size="sm" className="size-7" />
+                      <Avatar name={comment.username} src={comment.avatarUrl} userId={comment.userId} size="sm" className="size-7" />
                       <p className="min-w-0 flex-1 text-xs leading-relaxed">
                         <span className="mr-1 font-extrabold">{comment.username}</span>
                         <span className="whitespace-pre-wrap break-words text-white/90">{comment.content}</span>
