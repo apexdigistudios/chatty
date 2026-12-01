@@ -13,7 +13,7 @@
   --pc-tilt: 0;
   --pc-active: 0;
   position: relative;
-  width: 340px;
+  width: 390px;
   max-width: 100%;
   perspective: 1000px;
   touch-action: pan-y;
@@ -33,6 +33,48 @@
   backdrop-filter: blur(20px) saturate(1.6);
   transform: rotateX(var(--pc-rotate-x)) rotateY(var(--pc-rotate-y));
   will-change: transform;
+}
+
+.profile-card__body--pass {
+  display: block;
+  padding: 0;
+  border-radius: 24px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.profile-card__body--pass > :not(.profile-card__effects) {
+  position: relative;
+  z-index: 1;
+}
+
+.profile-card__effects {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.profile-card--exporting {
+  --pc-active: 0 !important;
+  --pc-tilt: 0 !important;
+  --pc-rotate-x: 0deg !important;
+  --pc-rotate-y: 0deg !important;
+  --pc-shift-x: 0px !important;
+  --pc-shift-y: 0px !important;
+}
+
+.profile-card--exporting .profile-card__body {
+  transform: none !important;
+}
+
+.profile-card--exporting .profile-card__sheen,
+.profile-card--exporting .profile-card__holo,
+.profile-card--exporting .profile-card__glare,
+.profile-card--exporting .profile-card__shade {
+  opacity: 0 !important;
 }
 
 .profile-card__tile {

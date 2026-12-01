@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  GraduationCap,
   MessageCircle,
   Megaphone,
   QrCode,
@@ -19,7 +20,6 @@ import { useToast } from "@/components/ui/Toast";
 import { VerifiedBadge } from "@/components/profile/VerifiedBadge";
 import ProfileCard from "@/components/profile/ProfileCard";
 import { useOnlineStatus } from "@/context/OnlinePresenceContext";
-import { defaultAvatarUrl } from "@/lib/media";
 import type { PublicProfile } from "@/types/models";
 import { cloudflareMediaUrl } from "@/lib/mediaUrl";
 import { PROFILE_SHARE_HOOKS } from "@/lib/profileShareContent";
@@ -28,6 +28,8 @@ import { inlineImagesForExport } from "@/lib/imageExport";
 const PROFILE_ORIGIN = "https://www.gistme.online";
 
 async function waitForCardAssets(card: HTMLElement): Promise<void> {
+  const { width, height } = card.getBoundingClientRect();
+  if (!width || !height) throw new Error("The profile card is not ready to export.");
   await document.fonts.ready;
   await Promise.all(
     Array.from(card.querySelectorAll("img")).map((image) => image.decode())
@@ -47,6 +49,7 @@ export function ShareProfilePage({
   const { toast } = useToast();
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
   const isOnline = useOnlineStatus(profile?.id);
   const profileUrl = profile
@@ -75,6 +78,10 @@ export function ShareProfilePage({
     };
   }, [profileUrl, toast]);
 
+  useEffect(() => {
+    setAvatarLoadFailed(false);
+  }, [profile?.avatarUrl, profile?.id]);
+
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(profileUrl);
@@ -90,6 +97,8 @@ export function ShareProfilePage({
     if (!profile || !card || downloading || !qrCode) return;
     setDownloading(true);
     let restoreImages: (() => void) | null = null;
+    const tiltCard = card.querySelector<HTMLElement>(".profile-card");
+    tiltCard?.classList.add("profile-card--exporting");
     try {
       restoreImages = await inlineImagesForExport(card);
       await waitForCardAssets(card);
@@ -104,6 +113,7 @@ export function ShareProfilePage({
       toast("Could not download the profile card. Please try again.", "danger");
     } finally {
       restoreImages?.();
+      tiltCard?.classList.remove("profile-card--exporting");
       setDownloading(false);
     }
   };
@@ -124,12 +134,17 @@ export function ShareProfilePage({
   }
 
   const displayName = profile.fullName?.trim() || profile.username;
-  const avatarSource = profile.avatarUrl?.trim() || defaultAvatarUrl(profile.username);
-  const avatarUrl = `/api/profile-card/avatar?url=${encodeURIComponent(cloudflareMediaUrl(avatarSource))}`;
-  const cardTitle = [profile.schoolName, profile.bio.trim()]
-    .filter((value): value is string => Boolean(value))
-    .join(" · ")
-    .slice(0, 120);
+  const storedAvatarUrl = profile.avatarUrl?.trim() ?? "";
+  const avatarIsGenerated = /api\.dicebear\.com\/9\.x\/notionists\/svg/i.test(storedAvatarUrl);
+  const avatarUrl = storedAvatarUrl && !avatarIsGenerated
+    ? `/api/profile-card/avatar?url=${encodeURIComponent(cloudflareMediaUrl(storedAvatarUrl))}`
+    : null;
+  const nameParts = displayName.trim().split(/\s+/).filter(Boolean);
+  const initials = (
+    nameParts.length > 1
+      ? nameParts.slice(0, 2).map((part) => part[0]).join("")
+      : (nameParts[0] || profile.username).slice(0, 2)
+  ).toUpperCase();
   const message = `Check out ${displayName}'s profile on Gist me! ${profileUrl}`;
 
   return (
@@ -151,66 +166,107 @@ export function ShareProfilePage({
       <section
         ref={cardRef}
         aria-label={`${displayName}'s QR profile card`}
-        className="flex w-full max-w-[390px] flex-col items-center overflow-hidden rounded-[2rem] border border-white/10 bg-[#17151d] px-4 py-5 text-center shadow-[0_24px_70px_rgba(27,31,59,0.3)] sm:px-6"
+        className="w-full max-w-[390px]"
       >
-        <div className="mb-4 flex w-full max-w-[340px] items-center justify-between text-white">
-          <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-wide">
-            <span className="size-2 rounded-full bg-brand" aria-hidden /> gist me
-          </span>
-          <span className="rounded-full border border-white/20 bg-white/5 px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider">Student profile</span>
-        </div>
         <ProfileCard
-          avatarUrl={avatarUrl}
-          miniAvatarUrl={avatarUrl}
-          name={displayName}
-          title={cardTitle}
-          handle={profile.username}
-          status={isOnline ? "Online" : "Offline"}
-          statusColor={isOnline ? "#22c55e" : "#94a3b8"}
-          contactText="View profile"
-          onContactClick={() => window.open(profileUrl, "_blank", "noopener,noreferrer")}
-          theme="dark"
+          theme="light"
+          backdropColor="#ffffff"
+          holo={0.14}
+          glare={0.2}
+          tiltStrength={7}
+          parallax={3}
           intro={false}
-          className="w-full"
-        />
-        <div className="mt-4 flex w-full max-w-[340px] items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-left">
-          <div className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
-            {qrCode ? (
-              <img
-                src={qrCode}
-                alt={`QR code linking to ${profileUrl}`}
-                loading="eager"
-                className="size-full"
-              />
-            ) : (
-              <div className="size-8 animate-pulse rounded-lg bg-slate-100" aria-label="Generating QR code" />
-            )}
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <p className="truncate text-sm font-black text-white">@{profile.username}</p>
-              <VerifiedBadge
-                isVerified={profile.isVerified === true}
-                verifiedExpiresAt={profile.verifiedExpiresAt}
-                verifiedTitle={profile.verifiedTitle}
-              />
+        >
+          <div className="overflow-hidden rounded-[1.75rem] bg-white text-center shadow-[0_22px_55px_rgba(53,38,103,0.18)]">
+            <header className="flex h-[188px] items-start justify-between bg-gradient-to-br from-brand-deep via-indigo-700 to-violet-600 px-6 pt-5 text-white">
+              <span className="inline-flex items-center gap-2 text-sm font-black tracking-wide">
+                <span className="size-2.5 rounded-full bg-white" aria-hidden />
+                gist me
+              </span>
+              <span className="rounded-full border border-white/45 bg-white/10 px-3 py-1.5 text-[9px] font-extrabold tracking-[0.12em]">
+                STUDENT PROFILE
+              </span>
+            </header>
+
+            <div className="relative -mt-[58px] flex flex-col items-center px-5 pb-6">
+              <div className="relative size-28 shrink-0 overflow-hidden rounded-full border-[5px] border-white bg-gradient-to-br from-brand-deep to-violet-600 shadow-[0_5px_18px_rgba(49,34,101,0.25)]">
+                {avatarUrl && !avatarLoadFailed ? (
+                  <img
+                    crossOrigin="anonymous"
+                    src={avatarUrl}
+                    alt={`${displayName}'s profile`}
+                    loading="eager"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => {
+                      console.error(`Could not load the configured avatar for @${profile.username}.`);
+                      setAvatarLoadFailed(true);
+                    }}
+                    className="absolute inset-0 size-full object-cover"
+                  />
+                ) : (
+                  <span className="absolute inset-0 flex items-center justify-center text-3xl font-black text-white" aria-label={`${displayName} initials`}>
+                    {initials}
+                  </span>
+                )}
+                {isOnline && (
+                  <span className="absolute bottom-1 right-1 size-4 rounded-full border-[3px] border-white bg-[#22c55e] shadow-sm" title="Online now">
+                    <span className="sr-only">Online now</span>
+                  </span>
+                )}
+              </div>
+
+              <h2 className="mt-3 flex max-w-full flex-wrap items-center justify-center gap-1.5 text-xl font-black tracking-tight text-slate-950">
+                <span className="break-words">{displayName}</span>
+                <VerifiedBadge
+                  isVerified={profile.isVerified === true}
+                  verifiedExpiresAt={profile.verifiedExpiresAt}
+                  verifiedTitle={profile.verifiedTitle}
+                />
+              </h2>
+              <p className="mt-1 inline-flex max-w-full flex-wrap items-center justify-center gap-2 text-sm font-bold text-slate-500">
+                <span className="break-all">@{profile.username}</span>
+                {isOnline && <span className="size-2 shrink-0 rounded-full bg-[#22c55e]" aria-label="Online" title="Online now" />}
+              </p>
+              {profile.schoolName && (
+                <span className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full bg-violet-50 px-3.5 py-1.5 text-xs font-extrabold text-indigo-900 ring-1 ring-violet-100">
+                  <GraduationCap size={15} aria-hidden />
+                  <span className="min-w-0 break-words text-center">{profile.schoolName}</span>
+                </span>
+              )}
+
+              <div className="mt-5 flex size-[220px] items-center justify-center rounded-2xl border border-slate-200 bg-white p-2 shadow-[inset_0_1px_4px_rgba(15,23,42,0.06)]">
+                {qrCode ? (
+                  <img
+                    src={qrCode}
+                    alt={`QR code linking to ${profileUrl}`}
+                    loading="eager"
+                    decoding="async"
+                    className="size-[204px]"
+                  />
+                ) : (
+                  <div className="size-8 animate-pulse rounded-lg bg-slate-100" aria-label="Generating QR code" />
+                )}
+              </div>
+              <p className="mt-2 text-xs font-bold text-slate-500">Scan to view profile</p>
+
+              <ul className="mt-5 flex w-full max-w-[300px] flex-col gap-2 text-left">
+                {PROFILE_SHARE_HOOKS.map((hook) => (
+                  <li key={hook} className="flex items-start gap-2 text-[11px] font-extrabold leading-snug text-slate-700">
+                    <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600" aria-hidden />
+                    <span>{hook}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-5 flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-[0.14em] text-indigo-800">
+                <Megaphone size={14} aria-hidden />
+                <span>Find your campus on Gist me</span>
+                <MessageCircle size={14} aria-hidden />
+              </div>
             </div>
-            <p className="mt-1 text-[10px] font-semibold text-white/65">Scan to view profile</p>
-            <ul className="mt-2 flex flex-col gap-1">
-              {PROFILE_SHARE_HOOKS.map((hook) => (
-                <li key={hook} className="flex items-start gap-1.5 text-[9px] font-bold leading-snug text-white/80">
-                  <Check size={11} strokeWidth={3} className="mt-px shrink-0 text-emerald-400" aria-hidden />
-                  <span>{hook}</span>
-                </li>
-              ))}
-            </ul>
           </div>
-        </div>
-        <div className="mt-3 flex items-center justify-center gap-1.5 text-[9px] font-black uppercase tracking-[0.16em] text-violet-200">
-          <Megaphone size={13} aria-hidden />
-          Find your campus on Gist me
-          <MessageCircle size={13} aria-hidden />
-        </div>
+        </ProfileCard>
       </section>
 
       <Button

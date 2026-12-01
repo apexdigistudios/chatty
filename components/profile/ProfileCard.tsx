@@ -1,8 +1,7 @@
 'use client';
 
 import { memo, useEffect, useRef, type CSSProperties } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { Mail01Icon } from '@hugeicons/core-free-icons';
+import type { ReactNode } from 'react';
 
 import './ProfileCard.css';
 
@@ -60,17 +59,7 @@ type Theme = 'dark' | 'light';
 type ProfileCardStyle = CSSProperties & Record<`--${string}`, string | number>;
 
 export interface ProfileCardProps {
-  avatarUrl?: string;
-  iconUrl?: string;
-  miniAvatarUrl?: string;
-  name?: string;
-  title?: string;
-  handle?: string;
-  status?: string;
-  statusColor?: string;
-  contactText?: string;
-  showUserInfo?: boolean;
-  onContactClick?: () => void;
+  children?: ReactNode;
   theme?: Theme;
   backdropColor?: string;
   radius?: number;
@@ -106,17 +95,7 @@ const isDark = (color: string): boolean | null => {
 };
 
 const ProfileCard = memo(function ProfileCard({
-  avatarUrl = '',
-  iconUrl,
-  miniAvatarUrl,
-  name = '',
-  title = '',
-  handle = '',
-  status = '',
-  statusColor = '#22c55e',
-  contactText = 'Contact',
-  showUserInfo = true,
-  onContactClick,
+  children,
   theme = 'dark',
   backdropColor,
   radius = 16,
@@ -340,12 +319,11 @@ const ProfileCard = memo(function ProfileCard({
     '--pc-holo': clamp(holo, 0, 1),
     '--pc-glare': clamp(glare, 0, 1),
     '--pc-parallax': `${Math.max(0, parallax)}px`,
-    '--pc-status': statusColor,
     '--pc-grain': GRAIN,
-    '--pc-pattern': iconUrl ? `url("${iconUrl}")` : 'linear-gradient(#000, #000)',
-    '--pc-pattern-size': iconUrl ? '180% auto' : '100% 100%',
-    '--pc-holo-gain': iconUrl ? 1.25 : 0.75,
-    '--pc-holo-detail': iconUrl && foil === 'dark' ? 1 : 0
+    '--pc-pattern': 'linear-gradient(#000, #000)',
+    '--pc-pattern-size': '100% 100%',
+    '--pc-holo-gain': 0.75,
+    '--pc-holo-detail': 0
   } as ProfileCardStyle;
 
   return (
@@ -354,56 +332,18 @@ const ProfileCard = memo(function ProfileCard({
       className={`profile-card ${className}`.trim()}
       style={cardStyle}
     >
-      <div className="profile-card__body">
-        <div className="profile-card__tile">
+      <div className="profile-card__body profile-card__body--pass">
+        {children}
+        <div className="profile-card__effects" aria-hidden="true">
           <span className="profile-card__sheen" />
           <span className="profile-card__holo">
             <span className="profile-card__holo-glow" />
             <span className="profile-card__holo-shift" />
           </span>
-          {avatarUrl && (
-            <img className="profile-card__photo" src={avatarUrl} alt={name || ''} loading="lazy" draggable={false} />
-          )}
-          {(name || title) && (
-            <>
-              <span className="profile-card__scrim" />
-              <div className="profile-card__info">
-                {name && <h3 className="profile-card__name">{name}</h3>}
-                {title && <p className="profile-card__title">{title}</p>}
-              </div>
-            </>
-          )}
-          <span className="profile-card__tile-rim" />
+          <span className="profile-card__glare" />
+          <span className="profile-card__shade" />
+          <span className="profile-card__rim" />
         </div>
-
-        {showUserInfo && (
-          <div className="profile-card__footer">
-            {miniAvatarUrl && (
-              <span className="profile-card__avatar">
-                <img src={miniAvatarUrl} alt="" loading="lazy" draggable={false} />
-              </span>
-            )}
-            <div className="profile-card__meta">
-              {handle && <span className="profile-card__handle">@{handle}</span>}
-              {status && <span className="profile-card__status">{status}</span>}
-            </div>
-            {contactText && (
-              <button
-                type="button"
-                className="profile-card__contact"
-                onClick={onContactClick}
-                aria-label={name ? `${contactText} ${name}` : contactText}
-              >
-                <HugeiconsIcon icon={Mail01Icon} size={16} strokeWidth={1.8} />
-                {contactText}
-              </button>
-            )}
-          </div>
-        )}
-
-        <span className="profile-card__glare" />
-        <span className="profile-card__shade" />
-        <span className="profile-card__rim" />
       </div>
     </div>
   );
