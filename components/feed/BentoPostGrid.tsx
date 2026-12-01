@@ -111,7 +111,7 @@ function BentoPostCard({
           <div className="absolute inset-0 bg-linear-to-br from-brand-deep via-purple-700 to-neutral-950" />
         )}
         <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/15 to-black/10" aria-hidden />
-        {post.poll && Date.now() - Date.parse(post.poll.createdAt) < 24 * 60 * 60 * 1000 && (
+        {post.poll && (
           <span
             className="absolute left-1/2 top-1/2 flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/35 bg-black/45 text-white shadow-lg backdrop-blur-sm"
             title="This post has a poll"

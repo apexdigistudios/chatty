@@ -343,7 +343,12 @@ export function CreatePage() {
       toast("Gist published to the feed!", "success");
       navigate("/");
     } catch (error) {
-      toast(describeError(error), "danger");
+      toast(
+        error instanceof Error
+          ? error.message
+          : describeError(error, "Gist submission failed. Please try again."),
+        "danger",
+      );
     } finally {
       setPublishing(false);
     }

@@ -56,8 +56,11 @@ function parsePoll(value: unknown): SubmittedPoll | null {
   return { question, options };
 }
 
-function errorResponse(message: string, status: number): Response {
-  return Response.json({ error: message }, { status });
+function errorResponse(message: string, status: number, requestId: string): Response {
+  return Response.json(
+    { error: message, requestId },
+    { status, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } },
+  );
 }
 
 function readMediaKey(value: unknown, userId: string): string | null {
@@ -110,15 +113,21 @@ async function removeStagedMedia(keys: string[]): Promise<void> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const suppliedRequestId = request.headers.get("x-request-id");
+  const requestId = suppliedRequestId && /^[a-zA-Z0-9-]{8,80}$/.test(suppliedRequestId)
+    ? suppliedRequestId
+    : crypto.randomUUID();
+  let phase = "authenticate";
+  let authenticatedUserId: string | null = null;
   const accessToken = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!accessToken) return errorResponse("Please sign in to continue.", 401);
+  if (!accessToken) return errorResponse("Please sign in to continue.", 401, requestId);
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     console.error("Supabase server-side post creation is not configured.");
-    return errorResponse("Post publishing is not available right now.", 500);
+    return errorResponse("Post publishing is not available right now.", 500, requestId);
   }
 
   const authClient = createClient(supabaseUrl, anonKey, {
@@ -126,9 +135,10 @@ export async function POST(request: Request): Promise<Response> {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
   });
   const { data: authData, error: authError } = await authClient.auth.getUser(accessToken);
-  if (authError || !authData.user) return errorResponse("Please sign in to continue.", 401);
+  if (authError || !authData.user) return errorResponse("Please sign in to continue.", 401, requestId);
 
   const user = authData.user;
+  authenticatedUserId = user.id;
   const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
@@ -136,6 +146,7 @@ export async function POST(request: Request): Promise<Response> {
   let mediaKeys: string[] = [];
   let createdPostId: string | null = null;
   try {
+    phase = "validate_request";
     const body: unknown = await request.json();
     if (
       typeof body !== "object" ||
@@ -151,7 +162,7 @@ export async function POST(request: Request): Promise<Response> {
       !Array.isArray(body.media) ||
       body.media.length > 8
     ) {
-      return errorResponse("Your gist details are invalid.", 400);
+      return errorResponse("Your gist details are invalid.", 400, requestId);
     }
 
     const content = body.content.trim();
@@ -196,6 +207,7 @@ export async function POST(request: Request): Promise<Response> {
       throw new PostRequestError("A gist can include up to 5 images and 3 videos.", 400);
     }
 
+    phase = "moderate_content";
     await moderatePostCaption(content, user.id);
     if (poll) await moderatePostCaption(`${poll.question}\n${poll.options.join("\n")}`, user.id);
 
@@ -209,6 +221,7 @@ export async function POST(request: Request): Promise<Response> {
       throw new PostRequestError("Choose your school in your profile before publishing a gist.", 400);
     }
 
+    phase = "check_database_capabilities";
     const [groupsAvailable, postMediaAvailable, mediaTypeAvailable, durationAvailable, thumbnailAvailable] =
       await Promise.all([
         columnExists(serviceClient, "posts", "group_id"),
@@ -276,6 +289,7 @@ export async function POST(request: Request): Promise<Response> {
       }
     }
 
+    phase = "insert_post";
     const { data: created, error: createError } = await serviceClient
       .from("posts")
       .insert(post)
@@ -285,6 +299,7 @@ export async function POST(request: Request): Promise<Response> {
     createdPostId = created.id;
 
     if (media.length > 0 && postMediaAvailable) {
+      phase = "persist_post_media";
       const [postMediaTypeAvailable, postMediaDurationAvailable, postMediaThumbnailAvailable] = await Promise.all([
         columnExists(serviceClient, "post_media", "media_type"),
         columnExists(serviceClient, "post_media", "video_duration_seconds"),
@@ -320,6 +335,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     if (poll) {
+      phase = "persist_poll";
       const { data: createdPoll, error: pollCreateError } = await serviceClient
         .from("polls")
         .insert({ post_id: created.id, question: poll.question })
@@ -336,21 +352,39 @@ export async function POST(request: Request): Promise<Response> {
       if (optionsError) throw new Error(optionsError.message);
     }
 
-    return Response.json({ id: created.id });
+    return Response.json(
+      { id: created.id, requestId },
+      { headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } },
+    );
   } catch (error) {
     if (mediaKeys.length > 0) await removeStagedMedia(mediaKeys);
     if (createdPostId) {
       const { error: rollbackError } = await serviceClient.from("posts").delete().eq("id", createdPostId);
       if (rollbackError) console.error("Could not remove a partially-created gist.", rollbackError);
     }
-    if (error instanceof PostRequestError) return errorResponse(error.message, error.status);
+    if (error instanceof PostRequestError) {
+      console.warn("Gist creation was rejected.", {
+        requestId,
+        phase,
+        userId: authenticatedUserId,
+        status: error.status,
+      });
+      return errorResponse(error.message, error.status, requestId);
+    }
     if (error instanceof CommunitySafetyViolationError) {
-      return errorResponse(error.message, 422);
+      return errorResponse(error.message, 422, requestId);
     }
     if (error instanceof ModerationUnavailableError) {
-      return errorResponse(error.message, 503);
+      return errorResponse(error.message, 503, requestId);
     }
-    console.error("Gist creation failed.", error);
-    return errorResponse("We couldn't publish your gist. Please try again.", 500);
+    console.error("Gist creation failed.", {
+      requestId,
+      phase,
+      userId: authenticatedUserId,
+      mediaCount: mediaKeys.length,
+      userAgent: request.headers.get("user-agent"),
+      error,
+    });
+    return errorResponse("We couldn't publish your gist. Please try again.", 500, requestId);
   }
 }

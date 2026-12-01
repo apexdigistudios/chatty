@@ -47,13 +47,16 @@ export function PostPollCard({
   const [now, setNow] = useState(() => Date.now());
   const snapshotRef = useRef<HTMLDivElement>(null);
   const expiresAt = Date.parse(poll.createdAt) + POLL_LIFETIME_MS;
-  const remainingMs = Math.max(0, expiresAt - now);
-  const remainingMinutes = Math.ceil(remainingMs / 60_000);
-  const countdown = remainingMinutes >= 60
-    ? `Disappears in ${Math.floor(remainingMinutes / 60)}h ${remainingMinutes % 60}m`
+  const isExpired = !Number.isFinite(expiresAt) || now >= expiresAt;
+  const remainingMs = isExpired ? 0 : expiresAt - now;
+  const remainingMinutes = Math.max(1, Math.floor(remainingMs / 60_000));
+  const countdown = isExpired
+    ? "Ended"
+    : remainingMs >= 60 * 60 * 1000
+    ? `Ends in ${Math.ceil(remainingMs / 3_600_000)}hrs`
     : remainingMinutes > 0
-      ? `Disappears in ${remainingMinutes}m`
-      : "Poll expired";
+      ? `Ends in ${remainingMinutes}m`
+      : "Ended";
 
   useEffect(() => {
     if (!snapshotBlob) {
@@ -72,10 +75,24 @@ export function PostPollCard({
   }, [poll]);
 
   useEffect(() => {
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
-    return () => window.clearInterval(timer);
-  }, [poll.createdAt]);
+    const syncNow = () => setNow(Date.now());
+    syncNow();
+    const timer = window.setInterval(syncNow, 15_000);
+    const expiryTimer = Number.isFinite(expiresAt)
+      ? window.setTimeout(syncNow, Math.max(0, expiresAt - Date.now()))
+      : null;
+    const syncOnFocus = () => {
+      if (document.visibilityState === "visible") syncNow();
+    };
+    window.addEventListener("focus", syncOnFocus);
+    document.addEventListener("visibilitychange", syncOnFocus);
+    return () => {
+      window.clearInterval(timer);
+      if (expiryTimer !== null) window.clearTimeout(expiryTimer);
+      window.removeEventListener("focus", syncOnFocus);
+      document.removeEventListener("visibilitychange", syncOnFocus);
+    };
+  }, [expiresAt]);
 
   useEffect(() => {
     const channel = supabase
@@ -135,6 +152,7 @@ export function PostPollCard({
   }, [postId, userId]);
 
   const vote = async (optionId: string) => {
+    if (isExpired) return;
     if (!user) {
       openAuthGate({
         title: "Vote in this poll",
@@ -174,7 +192,11 @@ export function PostPollCard({
     }
   };
 
-  const showResults = Boolean(results.votedOptionId);
+  const showResults = Boolean(results.votedOptionId) || isExpired;
+  const winningVoteCount = results.options.reduce(
+    (highest, option) => Math.max(highest, option.voteCount),
+    0,
+  );
 
   const downloadSnapshot = (blob: Blob) => {
     const objectUrl = URL.createObjectURL(blob);
@@ -272,15 +294,6 @@ export function PostPollCard({
     };
   }, [snapshotPreviewOpen]);
 
-  useEffect(() => {
-    if (Number.isFinite(expiresAt) && remainingMs > 0) return;
-    setSnapshotPreviewOpen(false);
-    setSnapshotBlob(null);
-    setSnapshotImageReady(false);
-    setSnapshotError(null);
-    setSnapshotBusy(false);
-  }, [expiresAt, remainingMs]);
-
   const shareSnapshot = async () => {
     if (!snapshotBlob) return;
     const file = new File([snapshotBlob], `gistme-poll-${postId}.png`, { type: "image/png" });
@@ -302,8 +315,6 @@ export function PostPollCard({
     }
   };
 
-  if (!Number.isFinite(expiresAt) || remainingMs === 0) return null;
-
   return (
     <>
     <section className="mt-3 rounded-2xl border border-line bg-card p-3" aria-label="Poll">
@@ -324,15 +335,16 @@ export function PostPollCard({
             ? Math.round((option.voteCount / results.totalVotes) * 100)
             : 0;
           const selected = results.votedOptionId === option.id;
+          const isWinner = isExpired && results.totalVotes > 0 && option.voteCount === winningVoteCount;
           return (
             <motion.button
               key={option.id}
               type="button"
               onClick={() => void vote(option.id)}
-              disabled={submitting}
+              disabled={submitting || isExpired}
               aria-pressed={selected}
-              whileHover={!submitting ? { scale: 1.01 } : undefined}
-              whileTap={!submitting ? { scale: 0.98 } : undefined}
+              whileHover={!submitting && !isExpired ? { scale: 1.01 } : undefined}
+              whileTap={!submitting && !isExpired ? { scale: 0.98 } : undefined}
               transition={springs.snappy}
               className={`relative flex min-h-11 w-full items-center overflow-hidden rounded-xl bg-page px-3 text-left transition-colors disabled:cursor-wait ${
                 selected
@@ -356,10 +368,15 @@ export function PostPollCard({
                   </span>
                 ) : <span className="size-5 shrink-0" />}
                 <span className="truncate">{option.text}</span>
+                {isWinner && (
+                  <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-amber-800">
+                    Winner
+                  </span>
+                )}
               </span>
               {showResults && (
                 <span className={`relative z-10 ml-2 shrink-0 text-[10px] font-extrabold tabular-nums ${selected ? "text-brand-deep" : "text-ink-muted"}`}>
-                  {percentage}%
+                  {option.voteCount} · {percentage}%
                 </span>
               )}
             </motion.button>
@@ -369,7 +386,9 @@ export function PostPollCard({
       <p className="mt-2 flex items-center gap-1.5 text-[10px] font-semibold text-ink-muted" aria-live="polite">
         {submitting && <Loader2 size={12} className="animate-spin" aria-hidden />}
         {results.totalVotes.toLocaleString()} {results.totalVotes === 1 ? "vote" : "votes"}
-        {results.votedOptionId && " · You can change your vote"}
+        {isExpired
+          ? " · Voting ended"
+          : results.votedOptionId && " · You can change your vote"}
       </p>
       <button
         type="button"

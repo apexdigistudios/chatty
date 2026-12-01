@@ -17,7 +17,6 @@ import { useGistStore } from "@/store/gistStore";
 import { springs } from "@/theme/tokens";
 import { shuffleBySeed } from "@/lib/feedRotation";
 import { isPostPromoted } from "@/lib/promotions";
-import { isPostPollExpired } from "@/lib/pollExpiry";
 import { formatCompactNumber } from "@/lib/utils";
 import type { Confession, Post } from "@/types/models";
 
@@ -80,20 +79,11 @@ export function HomePage({
   const setComposerIntent = useGistStore((state) => state.setComposerIntent);
   const hydrateInitialPublicContent = useGistStore((state) => state.hydrateInitialPublicContent);
 
-  const [pollExpiryCheckAt, setPollExpiryCheckAt] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setPollExpiryCheckAt(Date.now()), 15_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const displayPosts = (feedHasLoaded ? posts : feedSchoolId ? posts : initialPosts ?? posts)
-    .filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
+  const displayPosts = feedHasLoaded ? posts : feedSchoolId ? posts : initialPosts ?? posts;
   const displayConfessions = confessionsHasLoaded ? confessions : initialConfessions ?? confessions;
-  const displayTrendingPosts = (trendingHasLoaded ? trendingPosts : initialTrendingPosts ?? trendingPosts)
-    .filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
-  const displayTrendingFallback = (trendingHasLoaded ? trendingFallback : initialTrendingFallback ?? trendingFallback)
-    .filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
-  const visibleFollowingPosts = followingPosts.filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
+  const displayTrendingPosts = trendingHasLoaded ? trendingPosts : initialTrendingPosts ?? trendingPosts;
+  const displayTrendingFallback = trendingHasLoaded ? trendingFallback : initialTrendingFallback ?? trendingFallback;
+  const visibleFollowingPosts = followingPosts;
   const trendingInitialized = trendingHasLoaded || initialTrendingPosts != null;
   const feedInitialized = feedHasLoaded || initialPosts != null;
   const confessionsInitialized = confessionsHasLoaded || initialConfessions != null;

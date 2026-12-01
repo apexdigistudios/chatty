@@ -23,7 +23,6 @@ import { springs } from "@/theme/tokens";
 import type { Post, PublicProfile } from "@/types/models";
 import { VerifiedBadge } from "@/components/profile/VerifiedBadge";
 import { formatCompactNumber } from "@/lib/utils";
-import { isPostPollExpired } from "@/lib/pollExpiry";
 
 /** Facebook-style public student profile: `/profile/:userId`. */
 export function PublicProfilePage({
@@ -54,13 +53,7 @@ export function PublicProfilePage({
   });
   const [followBusy, setFollowBusy] = useState(false);
   const [followList, setFollowList] = useState<"followers" | "following" | null>(null);
-  const [pollExpiryCheckAt, setPollExpiryCheckAt] = useState(() => Date.now());
-  const visiblePosts = posts.filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setPollExpiryCheckAt(Date.now()), 15_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const visiblePosts = posts;
 
   // A student viewing their own public URL lands on the editable profile page.
   useEffect(() => {

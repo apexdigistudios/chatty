@@ -18,9 +18,17 @@ export async function uploadFileToR2WithMetadata(
   moderationText?: string
 ): Promise<UploadedR2File> {
   const { data, error } = await supabase.auth.getSession();
-  if (error) throw new Error(error.message);
-  const accessToken = data.session?.access_token?.trim();
-  if (!accessToken) throw new Error("Please sign in to continue.");
+  if (error) throw new Error("Could not read your sign-in session. Please try again.");
+  let session = data.session;
+  if (!session) throw new Error("Your sign-in session has expired. Please sign in again.");
+  if (session.expires_at && session.expires_at * 1000 <= Date.now() + 60_000) {
+    const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession();
+    if (refreshError || !refreshed.session) {
+      throw new Error("Your sign-in session expired. Please sign in again before uploading.");
+    }
+    session = refreshed.session;
+  }
+  const accessToken = session.access_token.trim();
 
   const formData = new FormData();
   formData.set("file", file);
@@ -29,11 +37,21 @@ export async function uploadFileToR2WithMetadata(
   if (resourceId) formData.set("resourceId", resourceId);
   if (moderationText) formData.set("moderationText", moderationText);
 
-  const response = await fetch("/api/upload", {
-    method: "POST",
-    headers: { Authorization: ["Bearer", accessToken].join(" ") },
-    body: formData,
-  });
+  let response: Response;
+  try {
+    response = await fetch("/api/upload", {
+      method: "POST",
+      cache: "no-store",
+      headers: { Authorization: ["Bearer", accessToken].join(" ") },
+      body: formData,
+    });
+  } catch {
+    throw new Error(
+      typeof navigator !== "undefined" && navigator.onLine === false
+        ? "You are offline. Reconnect and try uploading your attachment again."
+        : "Could not reach the upload service. Check your connection and try again.",
+    );
+  }
   const result: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const message = result && typeof result === "object" && "error" in result &&

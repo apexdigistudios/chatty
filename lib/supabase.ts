@@ -6,6 +6,47 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 /** True once NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are present. */
 export const isSupabaseConfigured = Boolean(url && anonKey);
 
+const fallbackAuthValues = new Map<string, string>();
+let warnedAboutAuthStorage = false;
+
+function warnAboutAuthStorage(error: unknown): void {
+  if (warnedAboutAuthStorage) return;
+  warnedAboutAuthStorage = true;
+  console.warn("Browser storage is unavailable; the sign-in session will only last for this tab.", error);
+}
+
+const resilientAuthStorage = {
+  getItem(key: string): string | null {
+    if (typeof window === "undefined") return null;
+    try {
+      const value = window.localStorage.getItem(key);
+      return value ?? fallbackAuthValues.get(key) ?? null;
+    } catch (error) {
+      warnAboutAuthStorage(error);
+      return fallbackAuthValues.get(key) ?? null;
+    }
+  },
+  setItem(key: string, value: string): void {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(key, value);
+      fallbackAuthValues.delete(key);
+    } catch (error) {
+      warnAboutAuthStorage(error);
+      fallbackAuthValues.set(key, value);
+    }
+  },
+  removeItem(key: string): void {
+    fallbackAuthValues.delete(key);
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.removeItem(key);
+    } catch (error) {
+      warnAboutAuthStorage(error);
+    }
+  },
+};
+
 /**
  * Single shared client. When env vars are missing the app renders the
  * SetupGate and never issues a request, so the placeholder values are inert.
@@ -14,7 +55,12 @@ export const supabase = createClient(
   url ?? "https://setup-required.supabase.co",
   anonKey ?? "setup-required",
   {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      storage: resilientAuthStorage,
+    },
     global: {
       fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
     },

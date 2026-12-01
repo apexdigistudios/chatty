@@ -33,7 +33,6 @@ import { readSavedPostIds, subscribeToSavedPosts } from "@/lib/savedPosts";
 import { hasActiveVerification, isGlobalAdminProfile } from "@/lib/verification";
 import { formatCompactNumber } from "@/lib/utils";
 import { isVideoUrl } from "@/lib/video";
-import { isPostPollExpired } from "@/lib/pollExpiry";
 
 type ProfileTab = "Gists" | "Videos" | "Liked" | "Saved" | "Brand Deals";
 const TABS: Array<{ id: ProfileTab; label: string; icon: typeof MessageCircle }> = [
@@ -70,16 +69,9 @@ export function ProfilePage() {
   const [openGuideline, setOpenGuideline] = useState<string | null>(null);
   const [verificationModalCount, setVerificationModalCount] = useState<number | null>(null);
   const [checkingVerificationEligibility, setCheckingVerificationEligibility] = useState(false);
-  const [pollExpiryCheckAt, setPollExpiryCheckAt] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setPollExpiryCheckAt(Date.now()), 15_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const visibleMyPosts = myPosts.filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
-  const visibleLikedPosts = liked.filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
-  const visibleSavedPosts = saved.filter((post) => !isPostPollExpired(post, pollExpiryCheckAt));
+  const visibleMyPosts = myPosts;
+  const visibleLikedPosts = liked;
+  const visibleSavedPosts = saved;
 
   const mySchool = useMemo(() => schools.find((school) => school.id === profile?.schoolId) ?? null, [schools, profile?.schoolId]);
   const activeVerification = hasActiveVerification({

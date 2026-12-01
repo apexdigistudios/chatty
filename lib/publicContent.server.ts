@@ -1,7 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { defaultAvatarUrl, shortNameOf } from "@/lib/media";
 import { isVideoUrl } from "@/lib/video";
-import { isPostPollExpired, isPollExpired } from "@/lib/pollExpiry";
 import { emptyReactions, type Confession, type Post, type PostPoll, type PublicProfile } from "@/types/models";
 
 if (typeof window !== "undefined") {
@@ -430,9 +429,7 @@ export async function fetchPublicPosts(options: {
 } = {}): Promise<Post[]> {
   const rows = await fetchPublicPostRows({ ...options, limit: options.limit ?? 30 });
   const polls = await fetchPublicPolls(rows.map((row) => row.id));
-  return rows
-    .map((row) => mapPost(row, undefined, polls.get(row.id) ?? null))
-    .filter((post) => !isPostPollExpired(post));
+  return rows.map((row) => mapPost(row, undefined, polls.get(row.id) ?? null));
 }
 
 async function fetchPublicPolls(postIds: string[]): Promise<Map<string, PostPoll>> {
@@ -449,25 +446,10 @@ async function fetchPublicPolls(postIds: string[]): Promise<Map<string, PostPoll
     throw new Error(pollsError.message);
   }
   if (!polls?.length) return pollsByPost;
-  const activePolls = polls.filter((poll) => !isPollExpired({ createdAt: poll.created_at }));
-  for (const poll of polls) {
-    if (isPollExpired({ createdAt: poll.created_at })) {
-      pollsByPost.set(poll.post_id, {
-        id: poll.id,
-        question: poll.question,
-        createdAt: poll.created_at,
-        options: [],
-        totalVotes: 0,
-        votedOptionId: null,
-      });
-    }
-  }
-  if (activePolls.length === 0) return pollsByPost;
-
   const { data: options, error: optionsError } = await client
     .from("poll_options")
     .select("id, poll_id, text, vote_count, sort_order")
-    .in("poll_id", activePolls.map((poll) => poll.id))
+    .in("poll_id", polls.map((poll) => poll.id))
     .order("sort_order", { ascending: true })
     .returns<Array<{ id: string; poll_id: string; text: string; vote_count: number; sort_order: number }>>();
   if (optionsError) throw new Error(optionsError.message);
@@ -478,7 +460,7 @@ async function fetchPublicPolls(postIds: string[]): Promise<Map<string, PostPoll
     pollOptions.push({ id: option.id, text: option.text, voteCount: option.vote_count });
     optionsByPoll.set(option.poll_id, pollOptions);
   }
-  for (const poll of activePolls) {
+  for (const poll of polls) {
     const pollOptions = optionsByPoll.get(poll.id) ?? [];
     pollsByPost.set(poll.post_id, {
       id: poll.id,

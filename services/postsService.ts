@@ -15,7 +15,6 @@ import { hasActiveVerification } from "@/lib/verification";
 import { isVideoUrl } from "@/lib/video";
 import { isPostPromoted } from "@/lib/promotions";
 import { fetchPollsForPosts } from "@/services/pollsService";
-import { isPostPollExpired } from "@/lib/pollExpiry";
 
 const AUTHOR_SELECT = "author:profiles(id, username, avatar_url, school_id)";
 const AUTHOR_IDENTITY_SELECT = "author:profiles(id, username, full_name, avatar_url, school_id)";
@@ -445,7 +444,7 @@ export async function hydrateLikes(rows: RawPost[]): Promise<Post[]> {
       videoDurationSeconds: items[0]!.video_duration_seconds ?? null,
     };
   });
-  return hydrated.filter((post) => !isPostPollExpired(post));
+  return hydrated;
 }
 
 export interface FeedQuery {
@@ -721,7 +720,6 @@ export async function fetchFeed(query: FeedQuery = {}): Promise<Post[]> {
       const excludedIds = new Set(query.excludePostIds ?? []);
       const requestedIds = query.postIds ? new Set(query.postIds) : null;
       return sortPostsNewestFirst(refreshCachedSpotlights(authorFiltered))
-        .filter((post) => !isPostPollExpired(post))
         .filter((post) => !excludedIds.has(post.id) && (!requestedIds || requestedIds.has(post.id)));
     }
     const latest = await readLatestOfflineFeed<Post>(userId);
@@ -738,7 +736,6 @@ export async function fetchFeed(query: FeedQuery = {}): Promise<Post[]> {
         (query.includeModerated || post.status === "active")
       );
       return sortPostsNewestFirst(refreshCachedSpotlights(filtered))
-        .filter((post) => !isPostPollExpired(post))
         .slice(query.offset ?? 0, (query.offset ?? 0) + (query.limit ?? 10));
     }
     throw new Error("You are offline and this feed has not been cached on this device.");
@@ -775,8 +772,7 @@ export async function fetchFeed(query: FeedQuery = {}): Promise<Post[]> {
       const authorFiltered = query.authorId
         ? cached.filter((post) => post.authorId === query.authorId)
         : cached;
-      return sortPostsNewestFirst(refreshCachedSpotlights(authorFiltered))
-        .filter((post) => !isPostPollExpired(post));
+      return sortPostsNewestFirst(refreshCachedSpotlights(authorFiltered));
     }
     const latest = await readLatestOfflineFeed<Post>(userId);
     if (latest) {
@@ -790,7 +786,6 @@ export async function fetchFeed(query: FeedQuery = {}): Promise<Post[]> {
         (query.includeModerated || post.status === "active")
       );
       return sortPostsNewestFirst(refreshCachedSpotlights(filtered))
-        .filter((post) => !isPostPollExpired(post))
         .slice(
         query.offset ?? 0,
         (query.offset ?? 0) + (query.limit ?? 10)
@@ -938,6 +933,54 @@ export interface CreatePostInput {
   poll?: PollDraft | null;
 }
 
+interface PostSubmissionDiagnostics {
+  requestId: string;
+  phase: string;
+  userId: string | null;
+  requestedMediaCount: number;
+  uploadedMediaCount: number;
+}
+
+interface VerifiedPostSession {
+  accessToken: string;
+  userId: string;
+  email: string | undefined;
+}
+
+async function getVerifiedPostSession(expectedUserId?: string): Promise<VerifiedPostSession> {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) {
+    throw new Error("Could not read your sign-in session. Please try again or sign in again.");
+  }
+  let session = sessionData.session;
+  if (!session) throw new Error("Your sign-in session has expired. Please sign in again.");
+
+  if (session.expires_at && session.expires_at * 1000 <= Date.now() + 60_000) {
+    const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession();
+    if (refreshError || !refreshed.session) {
+      throw new Error("Your sign-in session expired. Please sign in again before publishing.");
+    }
+    session = refreshed.session;
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser(session.access_token);
+  if (userError || !userData.user) {
+    throw new Error(
+      typeof navigator !== "undefined" && navigator.onLine === false
+        ? "You are offline. Reconnect and try publishing again."
+        : "Could not verify your sign-in. Check your connection, then sign in again if needed.",
+    );
+  }
+  if (expectedUserId && userData.user.id !== expectedUserId) {
+    throw new Error("Your signed-in account changed during publishing. Please retry.");
+  }
+  return {
+    accessToken: session.access_token,
+    userId: userData.user.id,
+    email: userData.user.email,
+  };
+}
+
 export async function fetchPostCount(userId: string): Promise<number> {
   const { count, error } = await supabase
     .from("posts")
@@ -949,11 +992,38 @@ export async function fetchPostCount(userId: string): Promise<number> {
 }
 
 export async function createPost(input: CreatePostInput): Promise<Post> {
-  const userId = await requireUserId();
+  const requestId = typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const diagnostics: PostSubmissionDiagnostics = {
+    requestId,
+    phase: "session_verification",
+    userId: null,
+    requestedMediaCount: input.files?.length ?? 0,
+    uploadedMediaCount: 0,
+  };
+  try {
+    return await createPostWithDiagnostics(input, diagnostics);
+  } catch (error) {
+    console.error("Gist submission failed.", {
+      ...diagnostics,
+      online: typeof navigator === "undefined" ? null : navigator.onLine,
+      error,
+    });
+    throw error instanceof Error ? error : new Error("Gist submission failed. Please try again.");
+  }
+}
+
+async function createPostWithDiagnostics(
+  input: CreatePostInput,
+  diagnostics: PostSubmissionDiagnostics,
+): Promise<Post> {
+  const identity = await getVerifiedPostSession();
+  const userId = identity.userId;
+  diagnostics.userId = userId;
+  diagnostics.phase = "validate_post";
   if (!input.schoolId) {
-    const { data: authData, error: authError } = await supabase.auth.getUser();
-    if (authError) throw new Error("Could not verify your account. Please try again.");
-    let hasGlobalAdminAccess = isUserGlobalAdmin(authData.user?.email);
+    let hasGlobalAdminAccess = isUserGlobalAdmin(identity.email);
     if (!hasGlobalAdminAccess) {
       const { data: isGlobalAdmin, error: adminCheckError } = await supabase.rpc("is_global_admin", {});
       if (adminCheckError) {
@@ -996,49 +1066,82 @@ export async function createPost(input: CreatePostInput): Promise<Post> {
   if (imageCount > 5 || videoCount > 3) {
     throw new Error("A gist can include up to 5 images and 3 videos.");
   }
-  if (files.length > 1 && !(await postMediaCapabilities()).available) {
-    throw new Error("Multiple attachments need the profile_explore_and_post_media.sql migration.");
+  if (files.length > 1) {
+    diagnostics.phase = "check_media_capabilities";
+    if (!(await postMediaCapabilities()).available) {
+      throw new Error("Multiple attachments need the profile_explore_and_post_media.sql migration.");
+    }
   }
+  diagnostics.phase = "media_upload";
   const media = await Promise.all(files.map((file) => uploadPostMedia(file)));
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError) throw new Error(sessionError.message);
-  const accessToken = sessionData.session?.access_token;
-  if (!accessToken) throw new Error("Please sign in to continue.");
+  diagnostics.uploadedMediaCount = media.length;
+  diagnostics.phase = "session_refresh_before_submit";
+  const freshSession = await getVerifiedPostSession(userId);
 
-  const response = await fetch("/api/posts", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      content,
-      schoolId: input.schoolId,
-      groupId: input.groupId ?? null,
-      poll: input.poll
-        ? { question: pollQuestion, options: pollOptions }
-        : null,
-      media: media.map((item, index) => ({
-        url: item.url,
-        mediaType: item.mediaType,
-        duration: item.duration ?? input.videoDurations?.[index] ?? null,
-        thumbnailUrl: item.thumbnailUrl ?? null,
-      })),
-    }),
-  });
+  diagnostics.phase = "api_request";
+  let response: Response;
+  try {
+    response = await fetch("/api/posts", {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${freshSession.accessToken}`,
+        "Content-Type": "application/json",
+        "X-Request-Id": diagnostics.requestId,
+      },
+      body: JSON.stringify({
+        content,
+        schoolId: input.schoolId,
+        groupId: input.groupId ?? null,
+        poll: input.poll
+          ? { question: pollQuestion, options: pollOptions }
+          : null,
+        media: media.map((item, index) => ({
+          url: item.url,
+          mediaType: item.mediaType,
+          duration: item.duration ?? input.videoDurations?.[index] ?? null,
+          thumbnailUrl: item.thumbnailUrl ?? null,
+        })),
+      }),
+    });
+  } catch {
+    throw new Error(
+      typeof navigator !== "undefined" && navigator.onLine === false
+        ? "You are offline. Your draft is still open; reconnect and try publishing again."
+        : `Could not reach GistMe to publish your gist. Check your connection and retry. Reference: ${diagnostics.requestId}.`,
+    );
+  }
   const result: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const message = result && typeof result === "object" && "error" in result &&
       typeof result.error === "string"
       ? result.error
       : "We couldn't publish your gist. Please try again.";
+    const serverRequestId = result && typeof result === "object" && "requestId" in result &&
+      typeof result.requestId === "string"
+      ? result.requestId
+      : diagnostics.requestId;
+    if (response.status === 401) {
+      throw new Error("Your sign-in expired before the gist could be published. Sign in again and retry.");
+    }
+    if (response.status >= 500) {
+      throw new Error(`GistMe couldn't publish your gist right now. Your draft is still open; please retry. Reference: ${serverRequestId}.`);
+    }
     throw new Error(message);
   }
   if (!result || typeof result !== "object" || !("id" in result) || typeof result.id !== "string") {
     throw new Error("The post service returned an invalid response.");
   }
-  const post = await fetchPost(result.id);
-  if (!post) throw new Error("The gist was created, but its details could not be loaded.");
+  diagnostics.phase = "load_created_post";
+  let post: Post | null;
+  try {
+    post = await fetchPost(result.id);
+  } catch {
+    throw new Error(`Your gist was published, but its details could not be refreshed yet. Check your feed shortly. Reference: ${diagnostics.requestId}.`);
+  }
+  if (!post) {
+    throw new Error(`Your gist was published, but its details could not be refreshed yet. Check your feed shortly. Reference: ${diagnostics.requestId}.`);
+  }
   if (media.length === 0) return post;
   return {
     ...post,

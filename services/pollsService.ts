@@ -42,21 +42,7 @@ export async function fetchPollsForPosts(
   }
   if (!polls?.length) return result;
 
-  const activePolls = polls.filter((poll) => !isPollExpired({ createdAt: poll.created_at }));
-  const pollIds = activePolls.map((poll) => poll.id);
-  for (const poll of polls) {
-    if (isPollExpired({ createdAt: poll.created_at })) {
-      result.set(poll.post_id, {
-        id: poll.id,
-        question: poll.question,
-        createdAt: poll.created_at,
-        options: [],
-        totalVotes: 0,
-        votedOptionId: null,
-      });
-    }
-  }
-  if (activePolls.length === 0) return result;
+  const pollIds = polls.map((poll) => poll.id);
   const [optionResult, voteResult] = await Promise.all([
     supabase
       .from("poll_options")
@@ -84,7 +70,7 @@ export async function fetchPollsForPosts(
   }
   const votesByPoll = new Map((voteResult.data ?? []).map((vote) => [vote.poll_id, vote.option_id]));
 
-  for (const poll of activePolls) {
+  for (const poll of polls) {
     const options = (optionsByPoll.get(poll.id) ?? []).map((option) => ({
       id: option.id,
       text: option.text,
