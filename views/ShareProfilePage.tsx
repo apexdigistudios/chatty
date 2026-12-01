@@ -50,6 +50,7 @@ export function ShareProfilePage({
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
+  const [schoolCrestLoadFailed, setSchoolCrestLoadFailed] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
   const isOnline = useOnlineStatus(profile?.id);
   const profileUrl = profile
@@ -80,7 +81,8 @@ export function ShareProfilePage({
 
   useEffect(() => {
     setAvatarLoadFailed(false);
-  }, [profile?.avatarUrl, profile?.id]);
+    setSchoolCrestLoadFailed(false);
+  }, [profile?.avatarUrl, profile?.id, profile?.schoolCrest]);
 
   const copyLink = async () => {
     try {
@@ -138,6 +140,9 @@ export function ShareProfilePage({
   const avatarIsGenerated = /api\.dicebear\.com\/9\.x\/notionists\/svg/i.test(storedAvatarUrl);
   const avatarUrl = storedAvatarUrl && !avatarIsGenerated
     ? `/api/profile-card/avatar?url=${encodeURIComponent(cloudflareMediaUrl(storedAvatarUrl))}`
+    : null;
+  const schoolCrestUrl = profile.schoolCrest?.trim()
+    ? `/api/profile-card/avatar?url=${encodeURIComponent(cloudflareMediaUrl(profile.schoolCrest))}`
     : null;
   const nameParts = displayName.trim().split(/\s+/).filter(Boolean);
   const initials = (
@@ -229,8 +234,26 @@ export function ShareProfilePage({
                 {isOnline && <span className="size-2 shrink-0 rounded-full bg-[#22c55e]" aria-label="Online" title="Online now" />}
               </p>
               {profile.schoolName && (
-                <span className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full bg-violet-50 px-3.5 py-1.5 text-xs font-extrabold text-indigo-900 ring-1 ring-violet-100">
-                  <GraduationCap size={15} aria-hidden />
+                <span className="mt-3 inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-full bg-violet-50 px-3.5 py-1.5 text-xs font-extrabold text-indigo-900 ring-1 ring-violet-100">
+                  <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/80">
+                    {schoolCrestUrl && !schoolCrestLoadFailed ? (
+                      <img
+                        crossOrigin="anonymous"
+                        src={schoolCrestUrl}
+                        alt=""
+                        loading="eager"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={() => {
+                          console.error(`Could not load the school crest for ${profile.schoolName}.`);
+                          setSchoolCrestLoadFailed(true);
+                        }}
+                        className="size-full rounded-full object-cover"
+                      />
+                    ) : (
+                      <GraduationCap size={15} aria-hidden />
+                    )}
+                  </span>
                   <span className="min-w-0 break-words text-center">{profile.schoolName}</span>
                 </span>
               )}
