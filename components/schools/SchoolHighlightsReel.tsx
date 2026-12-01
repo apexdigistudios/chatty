@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type PointerEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { ImagePlus, Loader2, MessageCircle, Send, X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -55,6 +55,10 @@ export function SchoolHighlightsReel({
   const schools = useGistStore((state) => state.schools);
   const fileInput = useRef<HTMLInputElement>(null);
   const handledOpenRequest = useRef(0);
+  const holdTimer = useRef<number | null>(null);
+  const longPressRef = useRef(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const imageElapsedRef = useRef(0);
   const [highlights, setHighlights] = useState<SchoolHighlight[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -64,10 +68,14 @@ export function SchoolHighlightsReel({
   const [engagement, setEngagement] = useState<SchoolHighlightEngagement>(EMPTY_ENGAGEMENT);
   const [engagementLoading, setEngagementLoading] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentFocused, setCommentFocused] = useState(false);
+  const [isHolding, setIsHolding] = useState(false);
   const [commentDraft, setCommentDraft] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
   const [reactionBusy, setReactionBusy] = useState(false);
   const [videoProgress, setVideoProgress] = useState({ storyId: "", percent: 0 });
+  const [imageProgress, setImageProgress] = useState(0);
+  const playbackPaused = isHolding || commentsOpen || commentFocused;
 
   const load = useCallback(async () => {
     try {
@@ -136,8 +144,14 @@ export function SchoolHighlightsReel({
   useEffect(() => {
     setEngagement(EMPTY_ENGAGEMENT);
     setCommentsOpen(false);
+    setCommentFocused(false);
     setCommentDraft("");
     if (!activeStory) {
+      if (holdTimer.current !== null) {
+        window.clearTimeout(holdTimer.current);
+        holdTimer.current = null;
+      }
+      setIsHolding(false);
       setEngagementLoading(false);
       return;
     }
@@ -256,10 +270,69 @@ export function SchoolHighlightsReel({
     }
   };
   useEffect(() => {
-    if (!activeStory || activeStory.mediaType === "video") return;
-    const timeout = setTimeout(() => moveStory(1), IMAGE_STORY_MS);
-    return () => clearTimeout(timeout);
-  }, [activeStory, moveStory]);
+    imageElapsedRef.current = 0;
+    setImageProgress(0);
+    setVideoProgress({ storyId: activeStory?.id ?? "", percent: 0 });
+  }, [activeStory?.id]);
+
+  useEffect(() => {
+    if (!activeStory || activeStory.mediaType === "video" || playbackPaused) return;
+    const startedAt = Date.now();
+    const tick = () => {
+      const elapsed = Math.min(IMAGE_STORY_MS, imageElapsedRef.current + Date.now() - startedAt);
+      setImageProgress((elapsed / IMAGE_STORY_MS) * 100);
+      if (elapsed >= IMAGE_STORY_MS) {
+        imageElapsedRef.current = IMAGE_STORY_MS;
+        moveStory(1);
+      }
+    };
+    const interval = window.setInterval(tick, 50);
+    return () => {
+      window.clearInterval(interval);
+      imageElapsedRef.current = Math.min(
+        IMAGE_STORY_MS,
+        imageElapsedRef.current + Date.now() - startedAt,
+      );
+    };
+  }, [activeStory?.id, activeStory?.mediaType, moveStory, playbackPaused]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (playbackPaused) {
+      video.pause();
+      return;
+    }
+    void video.play().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      console.error("Could not resume highlight playback.", error);
+    });
+  }, [activeStory?.id, playbackPaused]);
+
+  const startPress = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    longPressRef.current = false;
+    videoRef.current?.pause();
+    setIsHolding(true);
+    holdTimer.current = window.setTimeout(() => {
+      longPressRef.current = true;
+      holdTimer.current = null;
+    }, 180);
+  };
+
+  const endPress = () => {
+    if (holdTimer.current !== null) {
+      window.clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+    setIsHolding(false);
+    if (longPressRef.current) {
+      window.setTimeout(() => {
+        longPressRef.current = false;
+      }, 0);
+    }
+  };
 
   useEffect(() => {
     if (!activeStory) return;
@@ -472,7 +545,13 @@ export function SchoolHighlightsReel({
       )}
       {activeStory && (
         <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/95 p-3 text-white" role="dialog" aria-modal="true" aria-label={`${activeStory.author.username}'s highlight`}>
-          <div className="relative flex h-[min(90dvh,780px)] w-full max-w-[430px] flex-col overflow-hidden rounded-3xl bg-neutral-950">
+          <div
+            className="relative flex h-[min(90dvh,780px)] w-full max-w-[430px] flex-col overflow-hidden rounded-3xl bg-neutral-950"
+            onPointerDown={startPress}
+            onPointerUp={endPress}
+            onPointerCancel={endPress}
+            onPointerLeave={endPress}
+          >
             <div className="absolute inset-x-0 top-0 z-20 p-3">
               <div className="mb-3 flex gap-1" aria-hidden="true">
                 {selectedHighlights.map((highlight, index) => (
@@ -486,11 +565,11 @@ export function SchoolHighlightsReel({
                           : index === selectedIndex
                             ? activeStory.mediaType === "video"
                               ? `${videoProgress.storyId === activeStory.id ? videoProgress.percent : 0}%`
-                              : "100%"
+                              : `${imageProgress}%`
                             : "0%",
                       }}
                       transition={{
-                        duration: index === selectedIndex && activeStory.mediaType === "image" ? IMAGE_STORY_MS / 1000 : 0.18,
+                        duration: index === selectedIndex && activeStory.mediaType === "image" ? 0.05 : 0.18,
                         ease: "linear",
                       }}
                       className="block h-full bg-white"
@@ -515,6 +594,7 @@ export function SchoolHighlightsReel({
             </div>
             {activeStory.mediaType === "video" ? (
               <video
+                ref={videoRef}
                 key={activeStory.id}
                 src={activeStory.mediaUrl}
                 poster={activeStory.thumbnailUrl ?? undefined}
@@ -536,8 +616,32 @@ export function SchoolHighlightsReel({
             ) : (
               <img src={activeStory.mediaUrl} alt={`${activeStory.author.username}'s school highlight`} className="h-full w-full object-contain" />
             )}
-            <button type="button" onClick={() => moveStory(-1)} aria-label="Previous highlight" className="absolute bottom-28 left-0 top-16 z-10 w-1/3" />
-            <button type="button" onClick={() => moveStory(1)} aria-label="Next highlight" className="absolute bottom-28 right-0 top-16 z-10 w-2/3" />
+            <button
+              type="button"
+              onClick={(event) => {
+                if (longPressRef.current) {
+                  longPressRef.current = false;
+                  event.preventDefault();
+                  return;
+                }
+                moveStory(-1);
+              }}
+              aria-label="Previous highlight"
+              className="absolute bottom-28 left-0 top-16 z-10 w-1/3"
+            />
+            <button
+              type="button"
+              onClick={(event) => {
+                if (longPressRef.current) {
+                  longPressRef.current = false;
+                  event.preventDefault();
+                  return;
+                }
+                moveStory(1);
+              }}
+              aria-label="Next highlight"
+              className="absolute bottom-28 right-0 top-16 z-10 w-2/3"
+            />
             <div className="absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black via-black/90 to-transparent px-3 pb-4 pt-12" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
               <div className="flex items-center gap-1.5">
                 {QUICK_REACTIONS.map((emoji) => {
@@ -589,6 +693,8 @@ export function SchoolHighlightsReel({
                 <input
                   value={commentDraft}
                   onChange={(event) => setCommentDraft(event.target.value.slice(0, 280))}
+                  onFocus={() => setCommentFocused(true)}
+                  onBlur={() => setCommentFocused(false)}
                   maxLength={280}
                   placeholder="Add a comment…"
                   aria-label="Add a highlight comment"
