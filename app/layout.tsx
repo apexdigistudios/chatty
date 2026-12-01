@@ -4,6 +4,7 @@ import "@fontsource-variable/nunito";
 import "@/app/globals.css";
 import { AppProviders } from "@/components/AppProviders";
 import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.gistme.online"),
@@ -85,6 +86,7 @@ gtag('js', new Date());`,
         />
         <AppProviders>{children}</AppProviders>
         <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
