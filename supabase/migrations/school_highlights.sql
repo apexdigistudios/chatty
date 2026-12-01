@@ -61,6 +61,10 @@ begin
     raise exception 'Join this school before sharing a highlight.';
   end if;
 
+  delete from public.school_highlights as existing
+  where existing.user_id = caller_id
+    and existing.expires_at <= current_timestamp;
+
   insert into public.school_highlights (
     user_id,
     school_id,
@@ -79,13 +83,7 @@ begin
     current_timestamp,
     current_timestamp + interval '24 hours'
   )
-  on conflict (user_id) do update
-    set school_id = excluded.school_id,
-        media_url = excluded.media_url,
-        thumbnail_url = excluded.thumbnail_url,
-        media_type = excluded.media_type,
-        created_at = current_timestamp,
-        expires_at = current_timestamp + interval '24 hours'
+  on conflict (user_id) do nothing
     where public.school_highlights.expires_at <= current_timestamp
   returning id into highlight_id;
 

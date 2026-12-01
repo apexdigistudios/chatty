@@ -65,7 +65,11 @@ export function SchoolHighlightsReel({
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [selectedHighlights, setSelectedHighlights] = useState<SchoolHighlight[]>([]);
   const [promptOpen, setPromptOpen] = useState(false);
-  const [engagement, setEngagement] = useState<SchoolHighlightEngagement>(EMPTY_ENGAGEMENT);
+  const [engagementState, setEngagementState] = useState<{
+    highlightId: string | null;
+    value: SchoolHighlightEngagement;
+  }>({ highlightId: null, value: EMPTY_ENGAGEMENT });
+  const [engagementLoadedFor, setEngagementLoadedFor] = useState<string | null>(null);
   const [engagementLoading, setEngagementLoading] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentFocused, setCommentFocused] = useState(false);
@@ -128,6 +132,9 @@ export function SchoolHighlightsReel({
     try {
       if (!shareSchoolId) throw new Error("Choose your school before sharing a highlight.");
       await createSchoolHighlight(shareSchoolId, file);
+      setEngagementState({ highlightId: null, value: EMPTY_ENGAGEMENT });
+      setEngagementLoadedFor(null);
+      setCommentsOpen(false);
       await load();
       toast("Your highlight is live for 24 hours.", "success");
     } catch (error) {
@@ -140,12 +147,31 @@ export function SchoolHighlightsReel({
   const activeStory = selectedIndex === null ? null : selectedHighlights[selectedIndex] ?? null;
   const activeStoryIdRef = useRef<string | null>(null);
   activeStoryIdRef.current = activeStory?.id ?? null;
+  const engagement = activeStory && engagementState.highlightId === activeStory.id
+    ? engagementState.value
+    : EMPTY_ENGAGEMENT;
+  const engagementReady = Boolean(
+    activeStory && engagementState.highlightId === activeStory.id &&
+    engagementLoadedFor === activeStory.id && !engagementLoading,
+  );
+  const setEngagement = (
+    update: SchoolHighlightEngagement | ((current: SchoolHighlightEngagement) => SchoolHighlightEngagement),
+  ) => {
+    const highlightId = activeStory?.id ?? null;
+    setEngagementState((current) => ({
+      highlightId,
+      value: typeof update === "function"
+        ? update(current.highlightId === highlightId ? current.value : EMPTY_ENGAGEMENT)
+        : update,
+    }));
+  };
 
   useEffect(() => {
     setEngagement(EMPTY_ENGAGEMENT);
     setCommentsOpen(false);
     setCommentFocused(false);
     setCommentDraft("");
+    setEngagementLoadedFor(null);
     if (!activeStory) {
       if (holdTimer.current !== null) {
         window.clearTimeout(holdTimer.current);
@@ -160,13 +186,18 @@ export function SchoolHighlightsReel({
     setEngagementLoading(true);
     void fetchSchoolHighlightEngagement(activeStory.id)
       .then((result) => {
-        if (active) setEngagement(result);
+        if (active && activeStoryIdRef.current === activeStory.id) {
+          setEngagement(result);
+          setEngagementLoadedFor(activeStory.id);
+        }
       })
       .catch((error) => {
-        if (active) toast(describeError(error, "Highlight reactions and comments could not be loaded."), "danger");
+        if (active && activeStoryIdRef.current === activeStory.id) {
+          toast(describeError(error, "Highlight reactions and comments could not be loaded."), "danger");
+        }
       })
       .finally(() => {
-        if (active) setEngagementLoading(false);
+        if (active && activeStoryIdRef.current === activeStory.id) setEngagementLoading(false);
       });
     return () => {
       active = false;
@@ -174,7 +205,7 @@ export function SchoolHighlightsReel({
   }, [activeStory?.id, toast]);
 
   const toggleReaction = async (emoji: string) => {
-    if (!activeStory || reactionBusy) return;
+    if (!activeStory || !engagementReady || reactionBusy) return;
     if (!user) {
       openAuthGate({
         title: "React to this highlight",
@@ -652,7 +683,7 @@ export function SchoolHighlightsReel({
                       key={emoji}
                       type="button"
                       onClick={() => void toggleReaction(emoji)}
-                      disabled={reactionBusy || engagementLoading}
+                      disabled={reactionBusy || !engagementReady}
                       aria-label={`${selected ? "Remove" : "Send"} ${emoji} reaction${count ? `, ${count} total` : ""}`}
                       aria-pressed={selected}
                       className={`flex min-h-9 min-w-9 items-center justify-center gap-0.5 rounded-full px-1.5 text-sm transition-colors disabled:opacity-60 ${selected ? "bg-white/25 ring-1 ring-white/70" : "bg-black/30 hover:bg-white/15"}`}
