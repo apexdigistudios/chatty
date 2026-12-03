@@ -27,12 +27,12 @@ const VIDEO_DURATION_SELECT = "video_duration_seconds";
 
 const BASE_POST_SELECT = `id, user_id, school_id, content, media_url, post_type, status, created_at,
   ${AUTHOR_SELECT},
-  school:schools(id, name, crest_url:logo_url),
+  school:schools!posts_school_id_fkey(id, name, crest_url:logo_url),
   likes(count), comments(count)`;
 
 const GROUP_POST_SELECT = `id, user_id, school_id, group_id, content, media_url, post_type, status, created_at,
   ${AUTHOR_SELECT},
-  school:schools(id, name, crest_url:logo_url),
+  school:schools!posts_school_id_fkey(id, name, crest_url:logo_url),
   group:school_groups(id, name, emoji),
   likes(count), comments(count)`;
 

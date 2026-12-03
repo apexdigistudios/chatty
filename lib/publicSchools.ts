@@ -16,7 +16,7 @@ interface PublicSchoolRow {
 }
 
 const SCHOOL_SELECT =
-  "id, name, region, school_type, crest_url:logo_url, creator_id, created_at, members:profiles!school_id(count), posts(count)";
+  "id, name, region, school_type, crest_url:logo_url, creator_id, created_at, members:profiles!school_id(count), posts!posts_school_id_fkey(count)";
 
 function publicSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

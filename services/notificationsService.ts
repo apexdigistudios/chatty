@@ -47,14 +47,14 @@ const NOTIFICATION_READS_TABLE = "notification_reads";
 
 const LIKES_SELECT = `id, created_at, user_id,
   liker:profiles(id, username, avatar_url, school:schools!school_id(name)),
-  post:posts!inner(id, user_id, content, media_url, school_id, school:schools(name, crest_url:logo_url))`;
+  post:posts!inner(id, user_id, content, media_url, school_id, school:schools!posts_school_id_fkey(name, crest_url:logo_url))`;
 
 const COMMENTS_SELECT = `id, content, created_at,
-  post:posts!inner(id, user_id, content, school_id, school:schools(name, crest_url:logo_url)),
+  post:posts!inner(id, user_id, content, school_id, school:schools!posts_school_id_fkey(name, crest_url:logo_url)),
   author:profiles(id, username, avatar_url, school:schools!school_id(name))`;
 
 const CAMPUS_SELECT = `id, content, media_url, created_at, user_id,
-  school:schools(name, crest_url:logo_url), author:profiles(username, avatar_url),
+  school:schools!posts_school_id_fkey(name, crest_url:logo_url), author:profiles(username, avatar_url),
   likes(count), comments(count)`;
 
 interface RawLike {

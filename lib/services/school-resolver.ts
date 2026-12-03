@@ -4,7 +4,7 @@ import type { School, SchoolRow, SchoolType } from "@/types/models";
 
 const RESOLVED_SCHOOL_SELECT = `id, name, region, school_type, code, motto, category, aliases, normalized_name,
   crest_url:logo_url, creator_id, created_at,
-  members:profiles!school_id(count), posts(count)`;
+  members:profiles!school_id(count), posts!posts_school_id_fkey(count)`;
 
 interface ResolvedSchoolRow extends SchoolRow {
   code: string | null;

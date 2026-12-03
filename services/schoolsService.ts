@@ -21,12 +21,12 @@ export function invalidateSchoolsCache(): void {
 }
 
 /**
- * `profiles!school_id` disambiguates the two profiles↔schools relationships
- * (profiles.school_id vs schools.creator_id) by column rather than constraint name.
+ * The hints select profiles.school_id and posts.school_id specifically; posts
+ * also references schools through campus_announcement_school_id.
  */
 const SCHOOL_SELECT = `id, name, region, school_type, code, motto, category, aliases, normalized_name,
   crest_url:logo_url, creator_id, created_at,
-  members:profiles!school_id(count), posts(count)`;
+  members:profiles!school_id(count), posts!posts_school_id_fkey(count)`;
 
 interface RawSchool extends SchoolRow {
   members: { count: number }[];
