@@ -21,19 +21,19 @@ export function invalidateSchoolsCache(): void {
 }
 
 /**
- * The hints select profiles.school_id and posts.school_id specifically; posts
- * also references schools through campus_announcement_school_id.
+ * The post hint selects posts.school_id specifically; posts also references
+ * schools through campus_announcement_school_id. Member counts use a safe
+ * aggregate RPC so public reads never need SELECT access to private profile columns.
  */
 const SCHOOL_SELECT = `id, name, region, school_type, code, motto, category, aliases, normalized_name,
   crest_url:logo_url, creator_id, created_at,
-  members:profiles!school_id(count), posts!posts_school_id_fkey(count)`;
+  posts!posts_school_id_fkey(count)`;
 
 interface RawSchool extends SchoolRow {
-  members: { count: number }[];
   posts: { count: number }[];
 }
 
-export function mapSchool(row: RawSchool): School {
+export function mapSchool(row: RawSchool, memberCount: number): School {
   return {
     id: row.id,
     name: row.name,
@@ -48,9 +48,30 @@ export function mapSchool(row: RawSchool): School {
     crestUrl: row.crest_url,
     creatorId: row.creator_id,
     createdAt: row.created_at,
-    memberCount: countOf(row.members),
+    memberCount,
     postCount: countOf(row.posts),
   };
+}
+
+export async function fetchSchoolMemberCounts(schoolIds: string[]): Promise<Map<string, number>> {
+  const ids = [...new Set(schoolIds.filter(Boolean))];
+  if (ids.length === 0) return new Map();
+
+  const { data, error } = await supabase.rpc("get_school_member_counts", { p_school_ids: ids });
+  if (error) throw new Error(error.message);
+  if (!Array.isArray(data)) throw new Error("School member counts returned an invalid response.");
+  const counts = new Map<string, number>();
+  for (const row of data) {
+    if (
+      !row ||
+      typeof row.school_id !== "string" ||
+      typeof row.member_count !== "number"
+    ) {
+      throw new Error("School member counts returned an invalid row.");
+    }
+    counts.set(row.school_id, row.member_count);
+  }
+  return counts;
 }
 
 async function fetchSchoolsFromStorageOrNetwork(): Promise<School[]> {
@@ -63,7 +84,9 @@ async function fetchSchoolsFromStorageOrNetwork(): Promise<School[]> {
       .order("name", { ascending: true })
       .returns<RawSchool[]>();
     if (error) throw new Error(error.message);
-    const schools = (data ?? []).map(mapSchool);
+    const rows = data ?? [];
+    const memberCounts = await fetchSchoolMemberCounts(rows.map((school) => school.id));
+    const schools = rows.map((school) => mapSchool(school, memberCounts.get(school.id) ?? 0));
     try {
       await writeOfflineValue(cacheKey, schools);
     } catch (cacheError) {
@@ -102,7 +125,9 @@ export async function fetchSchool(schoolId: string): Promise<School | null> {
     .eq("id", schoolId)
     .maybeSingle<RawSchool>();
   if (error) throw new Error(error.message);
-  return data ? mapSchool(data) : null;
+  if (!data) return null;
+  const memberCounts = await fetchSchoolMemberCounts([data.id]);
+  return mapSchool(data, memberCounts.get(data.id) ?? 0);
 }
 
 export async function findSchoolByName(name: string): Promise<School | null> {
@@ -115,7 +140,9 @@ export async function findSchoolByName(name: string): Promise<School | null> {
     .ilike("name", pattern)
     .maybeSingle<RawSchool>();
   if (error) throw new Error(error.message);
-  return data ? mapSchool(data) : null;
+  if (!data) return null;
+  const memberCounts = await fetchSchoolMemberCounts([data.id]);
+  return mapSchool(data, memberCounts.get(data.id) ?? 0);
 }
 
 export interface CreateSchoolInput {
@@ -145,7 +172,8 @@ export async function createSchoolCommunity(input: CreateSchoolInput): Promise<S
     throw new Error(error.message);
   }
   invalidateSchoolsCache();
-  const school = mapSchool(data);
+  const memberCounts = await fetchSchoolMemberCounts([data.id]);
+  const school = mapSchool(data, memberCounts.get(data.id) ?? 0);
   const logoFile = input.logoFile ?? input.crestFile;
   if (!logoFile) return school;
   try {

@@ -1,10 +1,11 @@
 import { countOf, supabase } from "@/lib/supabase";
 import { shortNameOf } from "@/lib/media";
+import { fetchSchoolMemberCounts } from "@/services/schoolsService";
 import type { School, SchoolRow, SchoolType } from "@/types/models";
 
 const RESOLVED_SCHOOL_SELECT = `id, name, region, school_type, code, motto, category, aliases, normalized_name,
   crest_url:logo_url, creator_id, created_at,
-  members:profiles!school_id(count), posts!posts_school_id_fkey(count)`;
+  posts!posts_school_id_fkey(count)`;
 
 interface ResolvedSchoolRow extends SchoolRow {
   code: string | null;
@@ -12,7 +13,6 @@ interface ResolvedSchoolRow extends SchoolRow {
   category: string | null;
   aliases: string[];
   normalized_name: string;
-  members: { count: number }[];
   posts: { count: number }[];
 }
 
@@ -46,7 +46,8 @@ function isFuzzySchoolMatch(value: unknown): value is FuzzySchoolMatch {
     Number.isFinite(row.similarity_score);
 }
 
-function mapResolvedSchool(row: ResolvedSchoolRow): School {
+async function mapResolvedSchool(row: ResolvedSchoolRow): Promise<School> {
+  const memberCounts = await fetchSchoolMemberCounts([row.id]);
   return {
     id: row.id,
     name: row.name,
@@ -61,7 +62,7 @@ function mapResolvedSchool(row: ResolvedSchoolRow): School {
     crestUrl: row.crest_url,
     creatorId: row.creator_id,
     createdAt: row.created_at,
-    memberCount: countOf(row.members),
+    memberCount: memberCounts.get(row.id) ?? 0,
     postCount: countOf(row.posts),
   };
 }
