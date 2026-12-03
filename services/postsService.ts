@@ -15,6 +15,7 @@ import { hasActiveVerification } from "@/lib/verification";
 import { isVideoUrl } from "@/lib/video";
 import { isPostPromoted } from "@/lib/promotions";
 import { fetchPollsForPosts } from "@/services/pollsService";
+import { dispatchSmsNotification } from "@/services/smsNotificationsService";
 
 const AUTHOR_SELECT = "author:profiles(id, username, avatar_url, school_id)";
 const AUTHOR_IDENTITY_SELECT = "author:profiles(id, username, full_name, avatar_url, school_id)";
@@ -926,6 +927,8 @@ export async function fetchPost(postId: string): Promise<Post | null> {
 export interface CreatePostInput {
   content: string;
   schoolId: string | null;
+  campusAnnouncementSchoolId?: string | null;
+  campusAnnouncement?: boolean;
   /** Optional club/squad (requires migration-step9). */
   groupId?: string | null;
   files?: File[];
@@ -1093,6 +1096,8 @@ async function createPostWithDiagnostics(
         content,
         schoolId: input.schoolId,
         groupId: input.groupId ?? null,
+        campusAnnouncement: input.campusAnnouncement === true,
+        campusAnnouncementSchoolId: input.campusAnnouncementSchoolId ?? null,
         poll: input.poll
           ? { question: pollQuestion, options: pollOptions }
           : null,
@@ -1175,8 +1180,13 @@ export async function toggleLike(postId: string): Promise<boolean> {
     if (error) throw new Error(error.message);
     return false;
   }
-  const { error } = await supabase.from("likes").insert({ post_id: postId, user_id: userId });
+  const { data: createdLike, error } = await supabase
+    .from("likes")
+    .insert({ post_id: postId, user_id: userId })
+    .select("id")
+    .maybeSingle<{ id: string }>();
   if (error && error.code !== "23505") throw new Error(error.message);
+  if (createdLike) void dispatchSmsNotification("like", "post", createdLike.id);
   return true;
 }
 
@@ -1392,6 +1402,10 @@ export async function addComment(
       .select(authorSelect)
       .single<RawComment>();
     if (error) throw new Error(error.message);
+    void dispatchSmsNotification("reply", "comment", data.id);
+    if (/@[\p{L}\p{N}_.-]{1,32}/u.test(values.content)) {
+      void dispatchSmsNotification("mention", "comment", data.id);
+    }
     return mapComment(data, target, [], userId);
   }
   const authorSelect = await commentSelect();
@@ -1401,6 +1415,10 @@ export async function addComment(
     .select(authorSelect)
     .single<RawComment>();
   if (error) throw new Error(error.message);
+  void dispatchSmsNotification("reply", "confession_comment", data.id);
+  if (/@[\p{L}\p{N}_.-]{1,32}/u.test(values.content)) {
+    void dispatchSmsNotification("mention", "confession_comment", data.id);
+  }
   return mapComment(data, target, [], userId);
 }
 

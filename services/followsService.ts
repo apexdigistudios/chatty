@@ -1,6 +1,7 @@
 import { currentUserId, requireUserId, supabase } from "@/lib/supabase";
 import { isBrowserOffline, readOfflineValue, writeOfflineValue } from "@/lib/offlineCache";
 import { shortNameOf } from "@/lib/media";
+import { dispatchSmsNotification } from "@/services/smsNotificationsService";
 
 export interface FollowProfile {
   id: string;
@@ -204,11 +205,13 @@ export async function fetchFollowSummary(
 export async function followUser(profileId: string): Promise<void> {
   const followerId = await requireUserId();
   if (profileId === followerId) throw new Error("You cannot follow your own account.");
-  const { error } = await supabase.from("follows").insert({
-    follower_id: followerId,
-    following_id: profileId,
-  });
+  const { data: follow, error } = await supabase
+    .from("follows")
+    .insert({ follower_id: followerId, following_id: profileId })
+    .select("id")
+    .maybeSingle<{ id: string }>();
   if (error && error.code !== "23505") throw new Error(error.message);
+  if (follow) void dispatchSmsNotification("follow", "follow", follow.id);
   const ids = await fetchFollowingIds(followerId);
   if (!ids.includes(profileId)) {
     try {

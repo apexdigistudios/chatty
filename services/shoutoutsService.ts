@@ -1,6 +1,7 @@
 import { currentUserId, requireUserId, supabase } from "@/lib/supabase";
 import type { Profile } from "@/types/models";
 import type { Shoutout, ShoutoutStatus } from "@/types/models";
+import { dispatchSmsNotification } from "@/services/smsNotificationsService";
 
 interface RawShoutout {
   id: string;
@@ -139,6 +140,9 @@ export async function createShoutout(input: CreateShoutoutInput): Promise<Shouto
       throw new Error("Shoutout descriptions need the shoutout_description_and_four_hour_delivery.sql migration.");
     }
     throw new Error(error.message);
+  }
+  if (data.recipient_user_id) {
+    void dispatchSmsNotification("mention", "shoutout", data.id);
   }
   return mapShoutout(data);
 }

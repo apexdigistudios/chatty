@@ -20,6 +20,7 @@ import { MascotCharacter, type MascotReaction } from "@/components/auth/MascotCh
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Button } from "@/components/ui/Button";
 import { SchoolBadge } from "@/components/ui/SchoolBadge";
+import { SmsAlertsCard } from "@/components/settings/SmsAlertsCard";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { describeError, supabase } from "@/lib/supabase";
@@ -1006,6 +1007,15 @@ function AuthWizardContent() {
                   </li>
                 ))}
               </ul>
+              {oauthOnboarding && user ? (
+                <div className="mt-4">
+                  <SmsAlertsCard dismissible />
+                </div>
+              ) : (
+                <p className="mt-4 rounded-2xl border border-violet-100 bg-violet-50/70 p-3 text-xs font-semibold leading-5 text-ink-muted">
+                  Campus SMS Alerts are optional. You can add and verify a number anytime in Profile Settings after joining.
+                </p>
+              )}
               {(selectedSchool || customSchoolName) && (
                 <p className="mt-3 text-center text-sm font-semibold text-ink-muted">
                   Joining {selectedSchool?.shortName ?? customSchoolName} as <strong className="text-ink">{username}</strong>

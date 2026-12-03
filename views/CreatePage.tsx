@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import posthog from "posthog-js";
 import { motion } from "framer-motion";
 import { useNavigate, useSearchParams } from "@/lib/router";
-import { ArrowLeft, ArrowRight, BarChart3, ChevronLeft, ChevronRight, Globe2, Hash, ImagePlus, Loader2, Send, Smile, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, BellRing, ChevronLeft, ChevronRight, Globe2, Hash, ImagePlus, Loader2, Send, Smile, X } from "lucide-react";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { ProgressiveImage } from "@/components/ui/ProgressiveImage";
 import { SchoolBadge } from "@/components/ui/SchoolBadge";
@@ -23,6 +23,7 @@ import { celebrateSuccess } from "@/lib/celebrations";
 import { readVideoMetadata } from "@/lib/video";
 import { isVideoFile } from "@/services/storageService";
 import { useGistStore } from "@/store/gistStore";
+import { dispatchSmsNotification } from "@/services/smsNotificationsService";
 import { springs } from "@/theme/tokens";
 import { MAX_POST_LENGTH, type PollDraft, type SchoolGroup } from "@/types/models";
 import { cn } from "@/utils/cn";
@@ -57,6 +58,8 @@ export function CreatePage() {
 
   const [content, setContent] = useState("");
   const [pollDraft, setPollDraft] = useState<PollDraft | null>(null);
+  const [campusAnnouncement, setCampusAnnouncement] = useState(false);
+  const [announcementSchoolId, setAnnouncementSchoolId] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [compressing, setCompressing] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -72,6 +75,8 @@ export function CreatePage() {
   const previewUrls = useRef(new Set<string>());
 
   const isGlobalAdminAuthor = isGlobalAdmin || isUserGlobalAdmin(user?.email);
+  const canSendCampusAnnouncement =
+    isGlobalAdminAuthor || profile?.isAdmin === true || profile?.role === "school_moderator";
   const schoolId = isGlobalAdminAuthor ? null : profile?.schoolId ?? null;
   const school = useMemo(() => schoolId ? schools.find((item) => item.id === schoolId) ?? null : null, [schoolId, schools]);
   const remaining = MAX_POST_LENGTH - content.length;
@@ -88,6 +93,7 @@ export function CreatePage() {
   const canPublish =
     (hasText || hasMedia || pollIsValid) &&
     (!pollDraft || pollIsValid) &&
+    (!campusAnnouncement || (Boolean(announcementSchoolId) && hasText)) &&
     (Boolean(schoolId) || isGlobalAdminAuthor) &&
     !publishing &&
     !compressing;
@@ -138,6 +144,12 @@ export function CreatePage() {
   useEffect(() => {
     if (schools.length === 0) void loadSchools();
   }, [schools.length, loadSchools]);
+
+  useEffect(() => {
+    if (!announcementSchoolId && profile?.schoolId) {
+      setAnnouncementSchoolId(profile.schoolId);
+    }
+  }, [announcementSchoolId, profile?.schoolId]);
 
   useEffect(() => {
     if (previewIndex >= attachments.length) setPreviewIndex(Math.max(0, attachments.length - 1));
@@ -321,16 +333,31 @@ export function CreatePage() {
       toast("Choose your school in your profile before publishing a gist.", "danger");
       return;
     }
+    if (campusAnnouncement && !hasText) {
+      toast("Add a short text summary for the campus SMS alert.", "danger");
+      return;
+    }
     setPublishing(true);
     try {
-      await createPost({
+      const createdPost = await createPost({
         content: text.slice(0, MAX_POST_LENGTH),
         schoolId,
         groupId: postGroup?.schoolId === schoolId ? postGroup.id : null,
         files: attachments.map((item) => item.file),
         videoDurations: attachments.map((item) => item.duration ?? null),
         poll: pollDraft,
+        campusAnnouncement,
+        campusAnnouncementSchoolId: campusAnnouncement ? announcementSchoolId : null,
       });
+      if (!campusAnnouncement && schoolId) {
+        void dispatchSmsNotification("school_feed_update", "post", createdPost.id);
+      }
+      if (/@[\p{L}\p{N}_.-]{1,32}/u.test(text)) {
+        void dispatchSmsNotification("mention", "post", createdPost.id);
+      }
+      if (campusAnnouncement) {
+        void dispatchSmsNotification("campus_announcement", "post", createdPost.id);
+      }
       posthog.capture("gist_published", {
         audience_scope: isGlobalAdminAuthor ? "global" : "school",
         posted_to_group: Boolean(postGroup?.schoolId === schoolId),
@@ -567,6 +594,49 @@ export function CreatePage() {
               </section>
 
               <PollComposer value={pollDraft} onChange={setPollDraft} disabled={publishing} />
+
+              {canSendCampusAnnouncement && (
+                <div className="mt-4 rounded-2xl border border-violet-200 bg-violet-50/60 p-3">
+                  <label className="flex cursor-pointer items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={campusAnnouncement}
+                      onChange={(event) => setCampusAnnouncement(event.target.checked)}
+                      className="mt-0.5 size-4 shrink-0 accent-violet-700"
+                    />
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1.5 text-xs font-extrabold text-violet-950">
+                        <BellRing size={14} aria-hidden />
+                        Important campus announcement
+                      </span>
+                      <span className="mt-1 block text-[10px] leading-4 text-ink-muted">
+                        Text verified, opted-in students at one school. A 20-minute cooldown applies to each person.
+                      </span>
+                    </span>
+                  </label>
+                  {campusAnnouncement && (
+                    <label className="mt-3 block">
+                      <span className="mb-1 block text-[10px] font-black uppercase tracking-wide text-ink-muted">Send to school</span>
+                      <select
+                        value={announcementSchoolId}
+                        onChange={(event) => setAnnouncementSchoolId(event.target.value)}
+                        className="min-h-10 w-full rounded-xl border border-violet-200 bg-white px-3 text-xs font-bold text-ink outline-none focus:border-violet-600 focus:ring-4 focus:ring-violet-100"
+                        required
+                      >
+                        <option value="">Choose a school</option>
+                        {schools.map((item) => (
+                          <option key={item.id} value={item.id}>{item.name}</option>
+                        ))}
+                      </select>
+                      {!hasText && (
+                        <span className="mt-1 block text-[10px] font-semibold text-danger">
+                          Add a short text summary before publishing this SMS alert.
+                        </span>
+                      )}
+                    </label>
+                  )}
+                </div>
+              )}
 
               {attachments.length > 0 && (
                 <div className="mt-4">

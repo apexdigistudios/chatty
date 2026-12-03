@@ -158,6 +158,7 @@ export async function POST(request: Request): Promise<Response> {
       (body.schoolId !== null && !isUuid(body.schoolId)) ||
       !("groupId" in body) ||
       (body.groupId !== null && !isUuid(body.groupId)) ||
+      ("campusAnnouncement" in body && typeof body.campusAnnouncement !== "boolean") ||
       !("media" in body) ||
       !Array.isArray(body.media) ||
       body.media.length > 8
@@ -166,6 +167,10 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const content = body.content.trim();
+    const campusAnnouncement = "campusAnnouncement" in body && body.campusAnnouncement === true;
+    const submittedAnnouncementSchoolId = "campusAnnouncementSchoolId" in body
+      ? body.campusAnnouncementSchoolId
+      : null;
     const poll = parsePoll("poll" in body ? body.poll : null);
     const media: SubmittedMedia[] = [];
     for (const item of body.media) {
@@ -221,6 +226,47 @@ export async function POST(request: Request): Promise<Response> {
       throw new PostRequestError("Choose your school in your profile before publishing a gist.", 400);
     }
 
+    let campusAnnouncementSchoolId: string | null = null;
+    if (campusAnnouncement) {
+      if (!isUuid(submittedAnnouncementSchoolId)) {
+        throw new PostRequestError("Choose the school for this campus announcement.", 400);
+      }
+      if (!content) {
+        throw new PostRequestError("Add a short text summary for the campus SMS alert.", 400);
+      }
+      const { data: announcementSchool, error: announcementSchoolError } = await serviceClient
+        .from("schools")
+        .select("id")
+        .eq("id", submittedAnnouncementSchoolId)
+        .maybeSingle<{ id: string }>();
+      if (announcementSchoolError) throw new Error("Could not verify the selected announcement school.");
+      if (!announcementSchool) {
+        throw new PostRequestError("Choose a school for the campus alert.", 400);
+      }
+      const { data: authorProfile, error: authorProfileError } = await serviceClient
+        .from("profiles")
+        .select("is_admin, role")
+        .eq("id", user.id)
+        .maybeSingle<{ is_admin: boolean | null; role: string | null }>();
+      if (authorProfileError) throw new Error("Could not verify announcement permissions.");
+      let canAnnounce = globalAdmin || authorProfile?.is_admin === true || authorProfile?.role === "global_admin";
+      if (!canAnnounce) {
+        const { data: schoolRole, error: schoolRoleError } = await serviceClient
+          .from("admin_roles")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("role", "school_moderator")
+          .eq("school_id", submittedAnnouncementSchoolId)
+          .maybeSingle<{ id: string }>();
+        if (schoolRoleError) throw new Error("Could not verify announcement permissions.");
+        canAnnounce = Boolean(schoolRole);
+      }
+      if (!canAnnounce) {
+        throw new PostRequestError("Only a school moderator or global admin can send a campus alert.", 403);
+      }
+      campusAnnouncementSchoolId = submittedAnnouncementSchoolId;
+    }
+
     phase = "check_database_capabilities";
     const [groupsAvailable, postMediaAvailable, mediaTypeAvailable, durationAvailable, thumbnailAvailable] =
       await Promise.all([
@@ -274,6 +320,8 @@ export async function POST(request: Request): Promise<Response> {
       content,
       media_url: firstMedia?.url ?? null,
       ...(poll ? { has_poll: true } : {}),
+      is_campus_announcement: campusAnnouncement,
+      campus_announcement_school_id: campusAnnouncementSchoolId,
       post_type: "public",
       status: "active",
       ...(groupsAvailable && groupId ? { group_id: groupId } : {}),

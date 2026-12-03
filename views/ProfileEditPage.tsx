@@ -7,6 +7,7 @@ import { useNavigate } from "@/lib/router";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
+import { SmsAlertsCard } from "@/components/settings/SmsAlertsCard";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -287,6 +288,10 @@ export function ProfileEditPage() {
               </Button>
             </div>
           </form>
+
+          <div className="mt-5 border-t border-line pt-5">
+            <SmsAlertsCard />
+          </div>
         </CardBody>
       </Card>
     </main>

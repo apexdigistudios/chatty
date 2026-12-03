@@ -1,4 +1,5 @@
 import { currentUserId, requireUserId, supabase } from "@/lib/supabase";
+import { dispatchSmsNotification } from "@/services/smsNotificationsService";
 import {
   emptyReactions,
   type Confession,
@@ -229,6 +230,9 @@ export async function submitConfession(input: SubmitConfessionInput): Promise<Co
     throw new Error(result.error ?? "Could not submit your confession.");
   }
   const [confession] = await attachReactions([result.confession]);
+  if (confession?.moderationStatus === "APPROVED") {
+    void dispatchSmsNotification("campus_confession", "confession", confession.id);
+  }
   return confession!;
 }
 
