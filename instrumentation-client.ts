@@ -25,7 +25,7 @@ if (!posthogKey || !posthogHost) {
   posthog.init(posthogKey, {
     api_host: posthogHost,
     capture_exceptions: true,
-    defaults: "2025-05-24",
+    defaults: "2026-08-30",
     debug: process.env.NODE_ENV === "development",
   });
 }
