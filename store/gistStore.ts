@@ -603,7 +603,7 @@ export const useGistStore = create<GistState>()((set, get) => ({
   },
 
   upsertPublicConfession: (confession) => {
-    if (confession.moderationStatus !== "APPROVED") return;
+    if (confession.moderationStatus !== "APPROVED" && confession.moderationStatus !== "approved") return;
     set((state) => ({
       confessions: [confession, ...state.confessions.filter((item) => item.id !== confession.id)]
         .sort((left, right) => Date.parse(right.publishedAt ?? right.createdAt) - Date.parse(left.publishedAt ?? left.createdAt)),
@@ -613,7 +613,7 @@ export const useGistStore = create<GistState>()((set, get) => ({
   submitConfession: async (input) => {
     const confession = await confessionsService.submitConfession(input);
     set((state) => ({
-      confessions: confession.moderationStatus === "APPROVED"
+      confessions: confession.moderationStatus === "approved" || confession.moderationStatus === "APPROVED"
         ? [confession, ...state.confessions.filter((item) => item.id !== confession.id)]
             .sort((left, right) => Date.parse(right.publishedAt ?? right.createdAt) - Date.parse(left.publishedAt ?? left.createdAt))
         : state.confessions,

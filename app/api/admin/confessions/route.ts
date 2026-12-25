@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 
-const MODERATION_STATUSES = ["APPROVED", "REJECTED", "ESCALATED"] as const;
+const MODERATION_STATUSES = ["approved", "rejected"] as const;
 type ModerationStatus = (typeof MODERATION_STATUSES)[number];
 type AuthorizationResult =
   | { ok: false; response: Response }
@@ -76,6 +76,21 @@ export async function GET(request: Request): Promise<Response> {
   if (!authorization.ok) return authorization.response;
 
   try {
+    let confessionsRequireReview = process.env.CONFESSION_MODERATION_ENABLED?.trim().toLowerCase() === "true";
+    const { data: settings, error: settingsError } = await authorization.client
+      .from("app_settings")
+      .select("confessions_require_review")
+      .eq("id", 1)
+      .maybeSingle<{ confessions_require_review: boolean }>();
+    if (settingsError && settingsError.code !== "PGRST205" && settingsError.code !== "42P01") {
+      throw new Error(`Could not load confession moderation settings: ${settingsError.message}`);
+    }
+    if (settingsError) {
+      console.warn("Could not read app settings; using the environment fallback.", settingsError.message);
+    } else if (settings) {
+      confessionsRequireReview = settings.confessions_require_review;
+    }
+
     const [confessions, reports, logs] = await Promise.all([
       fetchAllPages((from, to) => authorization.client
         .from("confessions")
@@ -90,14 +105,14 @@ export async function GET(request: Request): Promise<Response> {
         .order("created_at", { ascending: false })
         .range(from, to)),
       fetchAllPages((from, to) => authorization.client
-        .from("moderation_logs")
+        .from("confession_moderation_logs")
         .select("id, confession_id, action, decision_notes, previous_status, new_status, created_at")
         .order("created_at", { ascending: false })
         .range(from, to)),
     ]);
 
     return Response.json(
-      { confessions, reports, logs },
+      { confessions, reports, logs, confessionsRequireReview },
       { headers: { "Cache-Control": "private, no-store, max-age=0" } }
     );
   } catch (error) {
@@ -112,6 +127,27 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const body: unknown = await request.json();
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      "confessionsRequireReview" in body &&
+      typeof body.confessionsRequireReview === "boolean"
+    ) {
+      const { error: settingsError } = await authorization.client
+        .from("app_settings")
+        .upsert({
+          id: 1,
+          confessions_require_review: body.confessionsRequireReview,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "id" });
+      if (settingsError) {
+        console.error("Could not update confession moderation setting.", settingsError.message);
+        return errorResponse("The moderation switch could not be saved.", 500);
+      }
+      return Response.json({
+        confessionsRequireReview: body.confessionsRequireReview,
+      }, { status: 200 });
+    }
     if (
       typeof body !== "object" ||
       body === null ||
@@ -143,7 +179,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     let reportsResolved = true;
-    if (body.status === "APPROVED" || body.status === "REJECTED") {
+    if (body.status === "approved" || body.status === "rejected") {
       const { error: reportsError } = await authorization.client
         .from("confession_reports")
         .update({ status: "RESOLVED" })

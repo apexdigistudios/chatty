@@ -1,5 +1,4 @@
 import { currentUserId, requireUserId, supabase } from "@/lib/supabase";
-import { dispatchSmsNotification } from "@/services/smsNotificationsService";
 import {
   emptyReactions,
   type Confession,
@@ -122,7 +121,13 @@ async function attachReactions(rows: RawPublicConfession[]): Promise<Confession[
     schoolId: row.school_id,
     schoolName: row.school_name ?? null,
     schoolCrestUrl: row.school_crest_url ?? null,
-    moderationStatus: row.moderation_status ?? "APPROVED",
+    moderationStatus: row.moderation_status === "approved" || row.moderation_status === "APPROVED"
+      ? "approved"
+      : row.moderation_status === "rejected" || row.moderation_status === "REJECTED"
+        ? "rejected"
+        : row.moderation_status === "pending" || row.moderation_status === "PENDING_REVIEW"
+          ? "pending"
+          : "approved",
     createdAt: row.created_at,
     publishedAt: row.published_at,
     reactions: engagement.get(row.id)?.reactions ?? emptyReactions(),
@@ -219,17 +224,15 @@ export async function submitConfession(input: SubmitConfessionInput): Promise<Co
     confession?: RawPublicConfession;
     message?: string;
     error?: string;
+    published?: boolean;
   };
-  if (result.confession?.moderation_status === "REJECTED") {
+  if (result.confession?.moderation_status === "REJECTED" || result.confession?.moderation_status === "rejected") {
     throw new Error("Your confession could not be published. Please review our community guidelines.");
   }
   if (!response.ok || !result.confession) {
     throw new Error(result.error ?? "Could not submit your confession.");
   }
   const [confession] = await attachReactions([result.confession]);
-  if (confession?.moderationStatus === "APPROVED") {
-    void dispatchSmsNotification("campus_confession", "confession", confession.id);
-  }
   return confession!;
 }
 

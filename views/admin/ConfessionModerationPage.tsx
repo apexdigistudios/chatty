@@ -27,9 +27,9 @@ import { describeError, supabase } from "@/lib/supabase";
 import { celebrateSuccess } from "@/lib/celebrations";
 import { timeAgo } from "@/lib/time";
 
-type ModerationStatus = "PENDING_REVIEW" | "APPROVED" | "REJECTED" | "ESCALATED" | "HIDDEN_UNDER_REVIEW";
+type ModerationStatus = "pending" | "approved" | "rejected";
 type DashboardTab = "pending" | "flagged" | "urgent" | "history";
-type DecisionStatus = "APPROVED" | "REJECTED" | "ESCALATED";
+type DecisionStatus = "approved" | "rejected";
 
 interface AdminConfession {
   id: string;
@@ -68,6 +68,7 @@ interface DashboardData {
   confessions: AdminConfession[];
   reports: ConfessionReport[];
   logs: ModerationLog[];
+  confessionsRequireReview?: boolean;
 }
 
 interface ApiErrorBody {
@@ -113,10 +114,8 @@ function highRisk(confession: AdminConfession): boolean {
 
 function statusTone(status: ModerationStatus): "brand" | "success" | "danger" | "warning" | "neutral" {
   switch (status) {
-    case "APPROVED": return "success";
-    case "REJECTED": return "danger";
-    case "ESCALATED":
-    case "HIDDEN_UNDER_REVIEW": return "warning";
+    case "approved": return "success";
+    case "rejected": return "danger";
     default: return "neutral";
   }
 }
@@ -176,6 +175,8 @@ export function ConfessionModerationPage() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [moderationEnabled, setModerationEnabled] = useState(false);
+  const [switchBusy, setSwitchBusy] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -183,6 +184,7 @@ export function ConfessionModerationPage() {
     try {
       const result = await adminRequest<DashboardData>("GET");
       setData(result);
+      setModerationEnabled(result.confessionsRequireReview === true);
     } catch (error) {
       const status = error && typeof error === "object" && "status" in error
         ? error.status
@@ -237,23 +239,23 @@ export function ConfessionModerationPage() {
       const reports = reportsByConfession.get(confession.id) ?? [];
       const logs = logsByConfession.get(confession.id) ?? [];
       const tabMatch = activeTab === "pending"
-        ? confession.moderation_status === "PENDING_REVIEW"
+        ? confession.moderation_status === "pending"
         : activeTab === "flagged"
           ? confession.report_count > 0 || highRisk(confession)
           : activeTab === "urgent"
             ? confession.is_urgent_safeguarding
-            : ["APPROVED", "REJECTED", "ESCALATED", "HIDDEN_UNDER_REVIEW"].includes(confession.moderation_status) &&
-              (logs.length > 0 || confession.moderation_status !== "APPROVED" || Boolean(confession.published_at));
+            : ["approved", "rejected"].includes(confession.moderation_status) &&
+              (logs.length > 0 || confession.moderation_status !== "approved" || Boolean(confession.published_at));
       return tabMatch && matchesSearch(confession, reports, logs, query);
     });
   }, [activeTab, data.confessions, logsByConfession, reportsByConfession, search]);
 
   const counts = useMemo<Record<DashboardTab, number>>(() => ({
-    pending: data.confessions.filter((item) => item.moderation_status === "PENDING_REVIEW").length,
+    pending: data.confessions.filter((item) => item.moderation_status === "pending").length,
     flagged: data.confessions.filter((item) => item.report_count > 0 || highRisk(item)).length,
     urgent: data.confessions.filter((item) => item.is_urgent_safeguarding).length,
     history: data.confessions.filter((item) =>
-      ["APPROVED", "REJECTED", "ESCALATED", "HIDDEN_UNDER_REVIEW"].includes(item.moderation_status)
+      ["approved", "rejected"].includes(item.moderation_status)
     ).length,
   }), [data.confessions]);
 
@@ -267,16 +269,36 @@ export function ConfessionModerationPage() {
       toast("Decision saved, but linked reports could not be marked resolved.", "danger");
     } else {
       toast(
-        status === "APPROVED"
+        status === "approved"
           ? "Confession approved and published."
-          : status === "REJECTED"
+          : status === "rejected"
             ? "Confession rejected and hidden."
-            : "Confession escalated for safeguarding review.",
+            : "Confession decision saved.",
         "success"
       );
     }
-    if (status === "APPROVED") celebrateSuccess();
+    if (status === "approved") celebrateSuccess();
     await loadDashboard();
+  };
+
+  const toggleModeration = async () => {
+    if (switchBusy) return;
+    const next = !moderationEnabled;
+    setSwitchBusy(true);
+    try {
+      const result = await adminRequest<{ confessionsRequireReview: boolean }>("POST", {
+        confessionsRequireReview: next,
+      });
+      setModerationEnabled(result.confessionsRequireReview);
+      toast(
+        next ? "Confession review queue enabled." : "Confession moderation disabled. New posts publish instantly.",
+        "success"
+      );
+    } catch (error) {
+      toast(describeError(error, "Could not update the moderation switch."), "danger");
+    } finally {
+      setSwitchBusy(false);
+    }
   };
 
   if (authLoading || checkingAccess || (!user && !loadError)) {
@@ -303,11 +325,26 @@ export function ConfessionModerationPage() {
               Review AI-screened submissions, student reports, and urgent safeguarding alerts.
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void loadDashboard()} disabled={loading} leftIcon={
-            loading ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <RefreshCw size={15} aria-hidden />
-          }>
-            Refresh queue
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={moderationEnabled}
+              onClick={() => void toggleModeration()}
+              disabled={switchBusy}
+              className="inline-flex min-h-11 items-center gap-2.5 rounded-xl border-2 border-line bg-card px-3 text-xs font-extrabold text-ink transition-colors hover:border-brand disabled:cursor-wait disabled:opacity-70"
+            >
+              <span className={`relative h-6 w-11 rounded-full transition-colors ${moderationEnabled ? "bg-brand-deep" : "bg-ink-faint"}`}>
+                <span className={`absolute top-1 size-4 rounded-full bg-white transition-transform ${moderationEnabled ? "translate-x-6" : "translate-x-1"}`} />
+              </span>
+              Moderation {moderationEnabled ? "ON" : "OFF"}
+            </button>
+            <Button variant="outline" size="sm" onClick={() => void loadDashboard()} disabled={loading} leftIcon={
+              loading ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <RefreshCw size={15} aria-hidden />
+            }>
+              Refresh queue
+            </Button>
+          </div>
         </section>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4" role="tablist" aria-label="Confession moderation queues">
@@ -441,8 +478,8 @@ function ConfessionReviewCard({
     ? confession.ai_flags.filter((flag): flag is string => typeof flag === "string")
     : [];
   const openReports = reports.filter((report) => report.status === "OPEN");
-  const canModerate = showActions && confession.moderation_status !== "REJECTED" &&
-    confession.moderation_status !== "APPROVED";
+  const canModerate = showActions && confession.moderation_status !== "rejected" &&
+    confession.moderation_status !== "approved";
 
   const runAction = async (status: DecisionStatus) => {
     setBusy(status);
@@ -570,15 +607,12 @@ function ConfessionReviewCard({
                   className="w-full resize-y rounded-xl border-2 border-line bg-page px-3 py-2.5 text-xs font-semibold leading-relaxed text-ink outline-none placeholder:text-ink-faint focus:border-brand focus:ring-4 focus:ring-brand-soft disabled:opacity-60"
                 />
               </label>
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <Button size="sm" className="w-full" disabled={busy !== null} loading={busy === "APPROVED"} leftIcon={<Check size={14} aria-hidden />} onClick={() => void runAction("APPROVED")}>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Button size="sm" className="w-full" disabled={busy !== null} loading={busy === "approved"} leftIcon={<Check size={14} aria-hidden />} onClick={() => void runAction("approved")}>
                   Approve
                 </Button>
-                <Button size="sm" variant="danger" className="w-full" disabled={busy !== null} loading={busy === "REJECTED"} leftIcon={<X size={14} aria-hidden />} onClick={() => void runAction("REJECTED")}>
+                <Button size="sm" variant="danger" className="w-full" disabled={busy !== null} loading={busy === "rejected"} leftIcon={<X size={14} aria-hidden />} onClick={() => void runAction("rejected")}>
                   Reject
-                </Button>
-                <Button size="sm" variant="outline" className="w-full" disabled={busy !== null} loading={busy === "ESCALATED"} leftIcon={<ShieldAlert size={14} aria-hidden />} onClick={() => void runAction("ESCALATED")}>
-                  Escalate
                 </Button>
               </div>
             </section>

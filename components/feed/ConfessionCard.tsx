@@ -113,7 +113,9 @@ export function ConfessionCard({ confession: initialConfession, pending = false 
     }
   };
 
-  const status = pending ? confession.moderationStatus : "APPROVED";
+  const status = pending
+    ? confession.moderationStatus.toUpperCase()
+    : "APPROVED";
   const showSchool = Boolean(confession.seedUsername);
 
   return (

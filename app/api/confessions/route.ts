@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { moderateConfessionText, type ConfessionModerationStatus } from "@/lib/moderation";
 
 export const runtime = "nodejs";
@@ -18,6 +18,19 @@ interface ConfessionSubmissionRow {
   created_at: string;
   published_at: string | null;
   moderation_status: ConfessionModerationStatus;
+}
+
+async function confessionModerationEnabled(serviceClient: SupabaseClient): Promise<boolean> {
+  const { data, error } = await serviceClient
+    .from("app_settings")
+    .select("confessions_require_review")
+    .eq("id", 1)
+    .maybeSingle<{ confessions_require_review: boolean }>();
+  if (error && error.code !== "PGRST205" && error.code !== "42P01") {
+    throw new Error(`Could not load confession moderation settings: ${error.message}`);
+  }
+  if (data) return data.confessions_require_review;
+  return process.env.CONFESSION_MODERATION_ENABLED?.trim().toLowerCase() === "true";
 }
 
 function errorResponse(message: string, status: number): Response {
@@ -105,6 +118,35 @@ export async function POST(request: Request): Promise<Response> {
       schoolName = school.name;
     }
 
+    const moderationEnabled = await confessionModerationEnabled(serviceClient);
+    if (!moderationEnabled) {
+      const { data: confession, error: insertError } = await serviceClient.rpc("submit_confession_for_review", {
+        p_author_id: authData.user.id,
+        p_school_id: schoolId,
+        p_category: body.category,
+        p_content: body.content.trim(),
+        p_publish_immediately: true,
+      })
+        .single<ConfessionSubmissionRow>();
+      if (insertError) {
+        if (insertError.message.includes("rate limit")) {
+          return errorResponse(insertError.message, 429);
+        }
+        if (insertError.message.includes("restricted")) {
+          return errorResponse(insertError.message, 403);
+        }
+        if (insertError.code === "42501") return errorResponse("Confession publishing is not authorized.", 403);
+        if (insertError.code === "22023") return errorResponse(insertError.message, 400);
+        throw new Error("Could not publish your confession.");
+      }
+
+      return Response.json({
+        confession,
+        published: true,
+        message: "Your confession is live.",
+      }, { status: 201 });
+    }
+
     // Reserve the submission while private first. This applies the atomic
     // database rate limit before spending an OpenAI moderation request.
     const { data: reservedConfession, error: submitError } = await serviceClient
@@ -113,6 +155,7 @@ export async function POST(request: Request): Promise<Response> {
         p_school_id: schoolId,
         p_category: body.category,
         p_content: body.content.trim(),
+        p_publish_immediately: false,
       })
       .single<ConfessionSubmissionRow>();
 
@@ -131,7 +174,11 @@ export async function POST(request: Request): Promise<Response> {
     const decision = await moderateConfessionText(body.content.trim(), schoolName);
     const { error: finalizeError } = await serviceClient.rpc("finalize_confession_moderation", {
       p_confession_id: reservedConfession.id,
-      p_moderation_status: decision.status,
+      p_moderation_status: decision.status === "APPROVED"
+        ? "approved"
+        : decision.status === "REJECTED"
+          ? "rejected"
+          : "pending",
       p_ai_categories: decision.categories,
       p_ai_scores: decision.scores,
       p_ai_flags: decision.flags,

@@ -263,7 +263,7 @@ export async function moderateUploadedMedia(
   }
 }
 
-export type ConfessionModerationStatus = "APPROVED" | "PENDING_REVIEW" | "REJECTED";
+export type ConfessionModerationStatus = "APPROVED" | "PENDING_REVIEW" | "REJECTED" | "approved" | "pending" | "rejected";
 
 export interface ConfessionModerationDecision {
   status: ConfessionModerationStatus;

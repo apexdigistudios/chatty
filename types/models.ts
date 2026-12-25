@@ -3,6 +3,9 @@
 export type PostType = "public" | "confession";
 export type PostStatus = "active" | "flagged" | "removed";
 export type ModerationStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
   | "APPROVED"
   | "PENDING_REVIEW"
   | "REJECTED"

@@ -62,7 +62,7 @@ export function ConfessionComposerPage() {
         submission_scope: schoolId ? "school" : "global",
         moderation_status: confession.moderationStatus,
       });
-      if (confession.moderationStatus === "APPROVED") {
+      if (confession.moderationStatus === "approved" || confession.moderationStatus === "APPROVED") {
         toast("Your confession has been published!", "success");
       } else {
         toast("Your confession is awaiting review.", "brand");
