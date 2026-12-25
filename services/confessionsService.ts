@@ -201,9 +201,6 @@ export async function submitConfession(input: SubmitConfessionInput): Promise<Co
   const accessToken = sessionData.session?.access_token;
   if (!accessToken) throw new Error("Please sign in to submit a confession.");
   const schoolId = input.schoolId?.trim() || null;
-  if (!schoolId) {
-    throw new Error("Choose your school before submitting a confession.");
-  }
 
   const response = await fetch("/api/confessions", {
     method: "POST",

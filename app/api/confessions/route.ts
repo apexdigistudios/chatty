@@ -65,10 +65,11 @@ export async function POST(request: Request): Promise<Response> {
       typeof body.category !== "string" ||
       !CONFESSION_CATEGORIES.includes(body.category as (typeof CONFESSION_CATEGORIES)[number]) ||
       !("schoolId" in body) ||
-      !isUuid(body.schoolId)
+      !(body.schoolId === null || isUuid(body.schoolId))
     ) {
       return errorResponse("Your confession details are invalid.", 400);
     }
+    const schoolId = isUuid(body.schoolId) ? body.schoolId : null;
 
     const { data: profile, error: profileError } = await serviceClient
       .from("profiles")
@@ -85,24 +86,31 @@ export async function POST(request: Request): Promise<Response> {
       .in("role", ["global_admin"]);
     if (rolesError) throw new Error("Could not verify your account permissions.");
     const isAdmin = profile.is_admin === true || Boolean(roles?.length);
-    if (!isAdmin && profile.school_id !== body.schoolId) {
+    if (!isAdmin && !schoolId) {
+      return errorResponse("Choose your school before submitting a confession.", 400);
+    }
+    if (!isAdmin && profile.school_id !== schoolId) {
       return errorResponse("Confessions can only be submitted to your own school community.", 403);
     }
 
-    const { data: school, error: schoolError } = await serviceClient
-      .from("schools")
-      .select("name")
-      .eq("id", body.schoolId)
-      .maybeSingle<{ name: string }>();
-    if (schoolError) throw new Error("Could not verify the selected school.");
-    if (!school) return errorResponse("The selected school could not be found.", 400);
+    let schoolName: string | null = null;
+    if (schoolId) {
+      const { data: school, error: schoolError } = await serviceClient
+        .from("schools")
+        .select("name")
+        .eq("id", schoolId)
+        .maybeSingle<{ name: string }>();
+      if (schoolError) throw new Error("Could not verify the selected school.");
+      if (!school) return errorResponse("The selected school could not be found.", 400);
+      schoolName = school.name;
+    }
 
     // Reserve the submission while private first. This applies the atomic
     // database rate limit before spending an OpenAI moderation request.
     const { data: reservedConfession, error: submitError } = await serviceClient
       .rpc("submit_confession_for_review", {
         p_author_id: authData.user.id,
-        p_school_id: body.schoolId,
+        p_school_id: schoolId,
         p_category: body.category,
         p_content: body.content.trim(),
       })
@@ -120,7 +128,7 @@ export async function POST(request: Request): Promise<Response> {
       throw new Error("Could not submit your confession for review.");
     }
 
-    const decision = await moderateConfessionText(body.content.trim(), school.name);
+    const decision = await moderateConfessionText(body.content.trim(), schoolName);
     const { error: finalizeError } = await serviceClient.rpc("finalize_confession_moderation", {
       p_confession_id: reservedConfession.id,
       p_moderation_status: decision.status,

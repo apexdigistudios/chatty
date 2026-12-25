@@ -985,7 +985,7 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Server-side confession submission required.' using errcode = '42501';
   end if;
-  if p_author_id is null or p_school_id is null or p_content is null
+  if p_author_id is null or p_content is null
     or char_length(btrim(p_content)) not between 1 and 300
     or p_category not in ('Crush Confession','School Secret','Relationship Gist','Friendship Gist') then
     raise exception 'Invalid confession details.' using errcode = '22023';
