@@ -5,14 +5,13 @@ import posthog from "posthog-js";
 import { useNavigate } from "@/lib/router";
 import { ArrowLeft, EyeOff, Loader2, Send, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { ConfessionCardFrame } from "@/components/share/ConfessionCardFrame";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { describeError } from "@/lib/supabase";
 import {
   CONFESSION_THEMES,
   DEFAULT_CONFESSION_THEME_ID,
-  getConfessionTheme,
-  getConfessionTypography,
   type ConfessionThemeId,
 } from "@/lib/confession-themes";
 import { useGistStore } from "@/store/gistStore";
@@ -30,8 +29,6 @@ export function ConfessionComposerPage() {
   const [category, setCategory] = useState<ConfessionCategory>("School Gist");
   const [bgStyle, setBgStyle] = useState<ConfessionThemeId>(DEFAULT_CONFESSION_THEME_ID);
   const [submitting, setSubmitting] = useState(false);
-  const selectedTheme = getConfessionTheme(bgStyle);
-  const previewTypography = getConfessionTypography(content);
 
   useEffect(() => {
     if (schools.length === 0) {
@@ -165,31 +162,13 @@ export function ConfessionComposerPage() {
             </label>
           </div>
 
-          <div
-            aria-label="Live confession card preview"
-            className="mt-5 flex min-h-56 flex-col items-center justify-center rounded-3xl text-center shadow-sm"
-            style={{
-              background: selectedTheme.background,
-              color: selectedTheme.textColor,
-              padding: previewTypography.padding,
-              fontFamily: "Nunito, sans-serif",
-            }}
-          >
-            <div className="mb-4 flex flex-wrap justify-center gap-2">
-              <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ring-1 ${selectedTheme.badgeStyle}`}>
-                {confessionCategoryLabel(category)}
-              </span>
-              {schoolId && (
-                <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ring-1 ${selectedTheme.badgeStyle}`}>
-                  {schools.find((school) => school.id === schoolId)?.shortName ?? "School"}
-                </span>
-              )}
-            </div>
-            <p className="w-full whitespace-pre-wrap break-words font-extrabold leading-snug" style={{ fontSize: previewTypography.fontSize }}>
-              {content.trim() || "Your confession will appear here"}
-            </p>
-            <span className="mt-5 text-[10px] font-extrabold tracking-[0.2em] opacity-65">GIST ME</span>
-          </div>
+          <ConfessionCardFrame
+            content={content.trim() || "Your confession will appear here"}
+            bgStyle={bgStyle}
+            category={category}
+            schoolName={schoolId ? schools.find((school) => school.id === schoolId)?.shortName : null}
+            className="mt-5 shadow-sm"
+          />
 
           <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => navigate("/confessions")}>Cancel</Button>

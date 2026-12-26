@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { toBlob } from "html-to-image";
 import { ArrowLeft, Copy, Download, Share2 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
+import { ConfessionCardFrame } from "@/components/share/ConfessionCardFrame";
 import { copyShareLink } from "@/lib/shareLinks";
 import {
-  getConfessionTheme,
-  getConfessionTypography,
+  CONFESSION_CARD_EXPORT_HEIGHT,
+  CONFESSION_CARD_EXPORT_WIDTH,
 } from "@/lib/confession-themes";
-import { confessionCategoryLabel } from "@/types/models";
 
 export interface ConfessionShareCardData {
   content: string;
@@ -31,8 +31,6 @@ export function ConfessionShareCard({
   const cardRef = useRef<HTMLDivElement>(null);
   const [cardBlob, setCardBlob] = useState<Blob | null>(null);
   const [busy, setBusy] = useState(true);
-  const theme = getConfessionTheme(data.bgStyle);
-  const typography = getConfessionTypography(data.content);
 
   useEffect(() => {
     let active = true;
@@ -44,7 +42,16 @@ export function ConfessionShareCard({
       return;
     }
 
-    void document.fonts.ready.then(() => toBlob(node, { pixelRatio: 2, cacheBust: false })).then((blob) => {
+    void (async () => {
+      await document.fonts.ready;
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      return toBlob(node, {
+        pixelRatio: 1,
+        width: CONFESSION_CARD_EXPORT_WIDTH,
+        height: CONFESSION_CARD_EXPORT_HEIGHT,
+        cacheBust: false,
+      });
+    })().then((blob) => {
       if (!blob) throw new Error("Could not export the confession card.");
       if (active) setCardBlob(blob);
     }).catch((error: unknown) => {
@@ -126,36 +133,23 @@ export function ConfessionShareCard({
         <ArrowLeft size={17} aria-hidden /> Back to confession
       </button>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)] lg:items-start">
-        <div
-          ref={cardRef}
-          data-confession-card
-          aria-label="Confession card preview"
-          className="mx-auto flex aspect-[4/5] w-full max-w-[420px] flex-col items-center justify-between rounded-3xl text-center shadow-xl"
-          style={{
-            background: theme.background,
-            color: theme.textColor,
-            padding: typography.padding,
-            fontFamily: "Nunito, sans-serif",
-          }}
-        >
-          <div className="flex w-full flex-wrap justify-center gap-2">
-            <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ring-1 ${theme.badgeStyle}`}>
-              {confessionCategoryLabel(data.category)}
-            </span>
-            {data.schoolName && (
-              <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ring-1 ${theme.badgeStyle}`}>
-                {data.schoolName}
-              </span>
-            )}
-          </div>
-          <p
-            className="w-full whitespace-pre-wrap break-words font-extrabold leading-snug"
-            style={{ fontSize: typography.fontSize }}
-          >
-            {data.content}
-          </p>
-          <span className="text-[10px] font-extrabold tracking-[0.2em] opacity-65">GIST ME</span>
-        </div>
+        <ConfessionCardFrame
+          content={data.content}
+          bgStyle={data.bgStyle}
+          category={data.category}
+          schoolName={data.schoolName}
+          className="shadow-xl"
+        />
+
+        <ConfessionCardFrame
+          captureRef={cardRef}
+          content={data.content}
+          bgStyle={data.bgStyle}
+          category={data.category}
+          schoolName={data.schoolName}
+          mode="export"
+          ariaHidden
+        />
 
         <section className="rounded-3xl border-2 border-line bg-card p-4 sm:p-5">
           <h1 className="text-xl font-black text-ink">Your confession card</h1>

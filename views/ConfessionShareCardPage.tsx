@@ -5,6 +5,7 @@ import { useNavigate } from "@/lib/router";
 import { ConfessionShareCard, type ConfessionShareCardData } from "@/components/share/ConfessionShareCard";
 import { Button } from "@/components/ui/Button";
 import { sharePreviewUrl } from "@/lib/shareLinks";
+import { shortNameOf } from "@/lib/media";
 import { fetchApprovedConfession } from "@/services/confessionsService";
 import { useGistStore } from "@/store/gistStore";
 import type { Confession } from "@/types/models";
@@ -55,7 +56,7 @@ export function ConfessionShareCardPage({ id }: { id: string }) {
     url: sharePreviewUrl("confession", confession.id),
     bgStyle: confession.bgStyle,
     category: confession.category,
-    schoolName: confession.schoolName ?? school?.name ?? null,
+    schoolName: school?.shortName ?? (confession.schoolName ? shortNameOf(confession.schoolName) : null),
     title: "Anonymous confession on Gist me",
   };
 

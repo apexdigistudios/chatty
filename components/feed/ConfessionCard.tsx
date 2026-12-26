@@ -12,6 +12,7 @@ import { useGistStore } from "@/store/gistStore";
 import type { Confession, ReactionKind } from "@/types/models";
 import { cn } from "@/utils/cn";
 import { Badge } from "@/components/ui/Badge";
+import { ConfessionCardFrame } from "@/components/share/ConfessionCardFrame";
 import { useToast } from "@/components/ui/Toast";
 import { ReportMenu } from "@/components/feed/ReportMenu";
 import { AnimatedReaction } from "@/components/common/AnimatedReaction";
@@ -20,8 +21,6 @@ import { VerifiedBadge } from "@/components/profile/VerifiedBadge";
 import { copyShareLink, shareOrCopyLink, sharePreviewUrl } from "@/lib/shareLinks";
 import { formatCompactNumber } from "@/lib/utils";
 import { shortNameOf } from "@/lib/media";
-import { confessionCategoryLabel } from "@/types/models";
-import { getConfessionTheme, getConfessionTypography } from "@/lib/confession-themes";
 
 interface ReactionMeta {
   kind: ReactionKind;
@@ -63,8 +62,6 @@ export function ConfessionCard({ confession: initialConfession, pending = false 
   );
   const schoolName = confession.schoolName ?? school?.name ?? null;
   const schoolShortName = school?.shortName ?? (schoolName ? shortNameOf(schoolName) : null);
-  const theme = getConfessionTheme(confession.bgStyle);
-  const typography = getConfessionTypography(confession.content);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const requireAuth = () => {
@@ -164,31 +161,13 @@ export function ConfessionCard({ confession: initialConfession, pending = false 
           )}
         </div>
 
-        <div
-          data-confession-card
-          className="mt-4 flex min-h-56 flex-col items-center justify-center rounded-3xl text-center shadow-sm"
-          style={{
-            background: theme.background,
-            color: theme.textColor,
-            padding: typography.padding,
-            fontFamily: "Nunito, sans-serif",
-          }}
-        >
-          <div className="mb-5 flex flex-wrap justify-center gap-2">
-            <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ring-1 ${theme.badgeStyle}`}>
-              {confessionCategoryLabel(confession.category)}
-            </span>
-            {confession.schoolId && schoolShortName && (
-              <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ring-1 ${theme.badgeStyle}`}>
-                {schoolShortName}
-              </span>
-            )}
-          </div>
-          <p className="w-full whitespace-pre-wrap break-words font-extrabold leading-snug" style={{ fontSize: typography.fontSize }}>
-            {confession.content}
-          </p>
-          <span className="mt-5 text-[10px] font-extrabold tracking-[0.2em] opacity-65">GIST ME</span>
-        </div>
+        <ConfessionCardFrame
+          content={confession.content}
+          bgStyle={confession.bgStyle}
+          category={confession.category}
+          schoolName={confession.schoolId ? schoolShortName : null}
+          className="mt-4 shadow-sm"
+        />
 
         {pending && (
           <div
