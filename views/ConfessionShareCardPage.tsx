@@ -53,7 +53,9 @@ export function ConfessionShareCardPage({ id }: { id: string }) {
   const data: ConfessionShareCardData = {
     content: confession.content,
     url: sharePreviewUrl("confession", confession.id),
-    schoolName: school?.name ?? null,
+    bgStyle: confession.bgStyle,
+    category: confession.category,
+    schoolName: confession.schoolName ?? school?.name ?? null,
     title: "Anonymous confession on Gist me",
   };
 

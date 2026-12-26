@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { moderateConfessionText, type ConfessionModerationStatus } from "@/lib/moderation";
+import { DEFAULT_CONFESSION_THEME_ID, isConfessionThemeId } from "@/lib/confession-themes";
 import { CONFESSION_CATEGORIES, storedConfessionCategory } from "@/types/models";
 
 export const runtime = "nodejs";
@@ -12,6 +13,7 @@ interface ConfessionSubmissionRow {
   created_at: string;
   published_at: string | null;
   moderation_status: ConfessionModerationStatus;
+  bg_style: string | null;
 }
 
 async function confessionModerationEnabled(serviceClient: SupabaseClient): Promise<boolean> {
@@ -74,12 +76,16 @@ export async function POST(request: Request): Promise<Response> {
         !CONFESSION_CATEGORIES.some((category) => category === body.category) &&
         body.category !== "School Secret"
       ) ||
-      ("schoolId" in body && !(body.schoolId === null || isUuid(body.schoolId)))
+      ("schoolId" in body && !(body.schoolId === null || isUuid(body.schoolId))) ||
+      ("bgStyle" in body && !(body.bgStyle === null || isConfessionThemeId(body.bgStyle)))
     ) {
       return errorResponse("Your confession details are invalid.", 400);
     }
     const schoolId = "schoolId" in body && isUuid(body.schoolId) ? body.schoolId : null;
     const storedCategory = storedConfessionCategory(body.category);
+    const bgStyle = "bgStyle" in body && isConfessionThemeId(body.bgStyle)
+      ? body.bgStyle
+      : DEFAULT_CONFESSION_THEME_ID;
 
     const { data: profile, error: profileError } = await serviceClient
       .from("profiles")
@@ -120,6 +126,7 @@ export async function POST(request: Request): Promise<Response> {
         p_category: storedCategory,
         p_content: body.content.trim(),
         p_publish_immediately: true,
+        p_bg_style: bgStyle,
       })
         .single<ConfessionSubmissionRow>();
       if (insertError) {
@@ -150,6 +157,7 @@ export async function POST(request: Request): Promise<Response> {
         p_category: storedCategory,
         p_content: body.content.trim(),
         p_publish_immediately: false,
+        p_bg_style: bgStyle,
       })
       .single<ConfessionSubmissionRow>();
 
@@ -188,7 +196,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const { data: confession, error: resultError } = await serviceClient
       .from("confessions")
-      .select("id, school_id, category, content, created_at, published_at, moderation_status")
+      .select("id, school_id, category, content, created_at, published_at, moderation_status, bg_style")
       .eq("id", reservedConfession.id)
       .single<ConfessionSubmissionRow>();
     if (resultError) {

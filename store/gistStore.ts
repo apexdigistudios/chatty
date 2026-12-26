@@ -9,7 +9,6 @@ import type {
   Comment,
   CommentThreadTarget,
   Confession,
-  ConfessionCategory,
   Post,
   ReactionKind,
   School,
@@ -115,7 +114,7 @@ interface GistState {
   loadConfessions: () => Promise<void>;
   loadMyConfessions: () => Promise<void>;
   upsertPublicConfession: (confession: Confession) => void;
-  submitConfession: (input: { content: string; category: ConfessionCategory; schoolId: string | null }) => Promise<Confession>;
+  submitConfession: (input: confessionsService.SubmitConfessionInput) => Promise<Confession>;
   publishConfessionLocally: (confession: Confession) => void;
   toggleReaction: (confessionId: string, kind: ReactionKind, currentReaction?: ReactionKind | null) => Promise<void>;
 

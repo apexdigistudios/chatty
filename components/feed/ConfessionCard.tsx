@@ -9,10 +9,9 @@ import { timeAgo } from "@/lib/time";
 import { reactionsAvailable } from "@/services/confessionsService";
 import { useAuthGateStore } from "@/store/authGateStore";
 import { useGistStore } from "@/store/gistStore";
-import type { Confession, ConfessionCategory, ReactionKind } from "@/types/models";
+import type { Confession, ReactionKind } from "@/types/models";
 import { cn } from "@/utils/cn";
-import { Badge, type BadgeTone } from "@/components/ui/Badge";
-import { SchoolTag } from "@/components/ui/SchoolBadge";
+import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { ReportMenu } from "@/components/feed/ReportMenu";
 import { AnimatedReaction } from "@/components/common/AnimatedReaction";
@@ -22,6 +21,7 @@ import { copyShareLink, shareOrCopyLink, sharePreviewUrl } from "@/lib/shareLink
 import { formatCompactNumber } from "@/lib/utils";
 import { shortNameOf } from "@/lib/media";
 import { confessionCategoryLabel } from "@/types/models";
+import { getConfessionTheme, getConfessionTypography } from "@/lib/confession-themes";
 
 interface ReactionMeta {
   kind: ReactionKind;
@@ -38,13 +38,6 @@ export const REACTION_META: ReactionMeta[] = [
   { kind: "clap", label: "Applause", emoji: "👏", activeClass: "bg-accent-wash text-accent-deep border-accent-soft" },
   { kind: "surprised", label: "Surprised", emoji: "😮", activeClass: "bg-accent-wash text-accent-deep border-accent-soft" },
 ];
-
-const categoryTone: Record<ConfessionCategory, BadgeTone> = {
-  "Crush Confession": "danger",
-  "School Gist": "warning",
-  "Relationship Gist": "accent",
-  "Friendship Gist": "success",
-};
 
 interface ConfessionCardProps {
   confession: Confession;
@@ -70,7 +63,8 @@ export function ConfessionCard({ confession: initialConfession, pending = false 
   );
   const schoolName = confession.schoolName ?? school?.name ?? null;
   const schoolShortName = school?.shortName ?? (schoolName ? shortNameOf(schoolName) : null);
-  const schoolCrestUrl = confession.schoolCrestUrl ?? school?.crestUrl ?? null;
+  const theme = getConfessionTheme(confession.bgStyle);
+  const typography = getConfessionTypography(confession.content);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const requireAuth = () => {
@@ -114,12 +108,10 @@ export function ConfessionCard({ confession: initialConfession, pending = false 
   const status = pending
     ? confession.moderationStatus.toUpperCase()
     : "APPROVED";
-  const showSchool = Boolean(confession.seedUsername);
-
   return (
     <article
       role="article"
-      aria-label={`${confession.seedUsername ? `Confession by @${confession.seedUsername}` : "Anonymous confession"}${showSchool && schoolShortName ? `, ${schoolShortName}` : ""}`}
+      aria-label={`${confession.seedUsername ? `Confession by @${confession.seedUsername}` : "Anonymous confession"}${confession.schoolId && schoolShortName ? `, ${schoolShortName}` : ""}`}
       className="relative overflow-visible border-b-4 border-line/60 px-4 py-4 dark:border-neutral-900/60"
     >
       <div>
@@ -154,15 +146,6 @@ export function ConfessionCard({ confession: initialConfession, pending = false 
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="text-[11px] font-semibold text-ink-muted">{timeAgo(confession.publishedAt ?? confession.createdAt)}</span>
-              {showSchool && schoolShortName && (
-                <>
-                  <span className="size-1 rounded-full bg-ink-faint" aria-hidden />
-                  <SchoolTag schoolId={confession.schoolId} crestUrl={schoolCrestUrl} name={schoolShortName} size="xs" nameClassName="text-[11px] font-semibold text-ink-muted" />
-                </>
-              )}
-              <Badge tone={categoryTone[confession.category]} className="px-2 py-0.5 text-[9px]">
-                {confessionCategoryLabel(confession.category)}
-              </Badge>
             </div>
           </div>
           {!pending && (
@@ -181,9 +164,31 @@ export function ConfessionCard({ confession: initialConfession, pending = false 
           )}
         </div>
 
-        <p className="mt-3.5 whitespace-pre-wrap wrap-break-word text-[15px] font-semibold leading-[1.65] text-ink-soft sm:text-base">
-          {confession.content}
-        </p>
+        <div
+          data-confession-card
+          className="mt-4 flex min-h-56 flex-col items-center justify-center rounded-3xl text-center shadow-sm"
+          style={{
+            background: theme.background,
+            color: theme.textColor,
+            padding: typography.padding,
+            fontFamily: "Nunito, sans-serif",
+          }}
+        >
+          <div className="mb-5 flex flex-wrap justify-center gap-2">
+            <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ring-1 ${theme.badgeStyle}`}>
+              {confessionCategoryLabel(confession.category)}
+            </span>
+            {confession.schoolId && schoolShortName && (
+              <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ring-1 ${theme.badgeStyle}`}>
+                {schoolShortName}
+              </span>
+            )}
+          </div>
+          <p className="w-full whitespace-pre-wrap break-words font-extrabold leading-snug" style={{ fontSize: typography.fontSize }}>
+            {confession.content}
+          </p>
+          <span className="mt-5 text-[10px] font-extrabold tracking-[0.2em] opacity-65">GIST ME</span>
+        </div>
 
         {pending && (
           <div
@@ -256,7 +261,7 @@ export function ConfessionCard({ confession: initialConfession, pending = false 
           className="flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold text-ink-muted transition-colors hover:bg-page hover:text-brand-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft sm:px-3 sm:text-sm"
         >
           <ImagePlus size={16} strokeWidth={2.4} aria-hidden />
-          <span>Make card</span>
+          <span>Download / Share</span>
         </button>}
         {pending && <span className="ml-auto flex items-center gap-1.5 pr-1 text-[10px] font-bold uppercase tracking-wider text-warning-deep"><ShieldCheck size={12} strokeWidth={2.5} aria-hidden />{status}</span>}
       </div>

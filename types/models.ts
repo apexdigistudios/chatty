@@ -1,3 +1,5 @@
+import type { ConfessionThemeId } from "@/lib/confession-themes";
+
 /* ───────────── Database and application enums ───────────── */
 
 export type PostType = "public" | "confession";
@@ -310,6 +312,7 @@ export interface CommentThreadTarget {
 export interface Confession {
   id: string;
   content: string;
+  bgStyle?: ConfessionThemeId | null;
   category: ConfessionCategory;
   schoolId: string | null;
   schoolName?: string | null;

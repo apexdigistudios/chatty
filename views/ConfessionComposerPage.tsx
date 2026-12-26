@@ -8,6 +8,13 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { describeError } from "@/lib/supabase";
+import {
+  CONFESSION_THEMES,
+  DEFAULT_CONFESSION_THEME_ID,
+  getConfessionTheme,
+  getConfessionTypography,
+  type ConfessionThemeId,
+} from "@/lib/confession-themes";
 import { useGistStore } from "@/store/gistStore";
 import { CONFESSION_CATEGORIES, confessionCategoryLabel, MAX_POST_LENGTH, type ConfessionCategory } from "@/types/models";
 
@@ -21,7 +28,10 @@ export function ConfessionComposerPage() {
   const [content, setContent] = useState("");
   const [schoolId, setSchoolId] = useState("");
   const [category, setCategory] = useState<ConfessionCategory>("School Gist");
+  const [bgStyle, setBgStyle] = useState<ConfessionThemeId>(DEFAULT_CONFESSION_THEME_ID);
   const [submitting, setSubmitting] = useState(false);
+  const selectedTheme = getConfessionTheme(bgStyle);
+  const previewTypography = getConfessionTypography(content);
 
   useEffect(() => {
     if (schools.length === 0) {
@@ -49,6 +59,7 @@ export function ConfessionComposerPage() {
         content: text.slice(0, MAX_POST_LENGTH),
         category,
         schoolId: schoolId || null,
+        bgStyle,
       });
       try {
         posthog.capture("confession_submitted", {
@@ -106,6 +117,23 @@ export function ConfessionComposerPage() {
             placeholder="Type your anonymous confession here..."
             className="min-h-48 w-full resize-y rounded-2xl border-2 border-line bg-page p-4 text-base font-semibold leading-relaxed text-ink outline-none placeholder:text-ink-faint focus:border-brand focus:ring-4 focus:ring-brand-soft sm:min-h-56"
           />
+          <div className="mt-3">
+            <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-ink-muted">Choose a card background</p>
+            <div role="group" aria-label="Confession card background" className="flex gap-3 overflow-x-auto py-1">
+              {CONFESSION_THEMES.map((theme) => (
+                <button
+                  key={theme.id}
+                  type="button"
+                  onClick={() => setBgStyle(theme.id)}
+                  aria-label={theme.label}
+                  aria-pressed={bgStyle === theme.id}
+                  title={theme.label}
+                  className={`size-9 shrink-0 rounded-full ring-offset-2 ring-offset-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${bgStyle === theme.id ? "ring-2 ring-brand" : "ring-1 ring-black/10"}`}
+                  style={{ background: theme.background }}
+                />
+              ))}
+            </div>
+          </div>
           <div className="mt-2 flex items-center justify-between gap-3">
             <span className="text-[10px] font-semibold text-ink-muted">Your real name and profile photo stay hidden.</span>
             <span className={`shrink-0 text-[10px] font-extrabold tabular-nums ${content.length >= MAX_POST_LENGTH - 25 ? "text-danger-deep" : "text-ink-muted"}`}>
@@ -137,6 +165,32 @@ export function ConfessionComposerPage() {
             </label>
           </div>
 
+          <div
+            aria-label="Live confession card preview"
+            className="mt-5 flex min-h-56 flex-col items-center justify-center rounded-3xl text-center shadow-sm"
+            style={{
+              background: selectedTheme.background,
+              color: selectedTheme.textColor,
+              padding: previewTypography.padding,
+              fontFamily: "Nunito, sans-serif",
+            }}
+          >
+            <div className="mb-4 flex flex-wrap justify-center gap-2">
+              <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ring-1 ${selectedTheme.badgeStyle}`}>
+                {confessionCategoryLabel(category)}
+              </span>
+              {schoolId && (
+                <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ring-1 ${selectedTheme.badgeStyle}`}>
+                  {schools.find((school) => school.id === schoolId)?.shortName ?? "School"}
+                </span>
+              )}
+            </div>
+            <p className="w-full whitespace-pre-wrap break-words font-extrabold leading-snug" style={{ fontSize: previewTypography.fontSize }}>
+              {content.trim() || "Your confession will appear here"}
+            </p>
+            <span className="mt-5 text-[10px] font-extrabold tracking-[0.2em] opacity-65">GIST ME</span>
+          </div>
+
           <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => navigate("/confessions")}>Cancel</Button>
             <Button disabled={!canSubmit} onClick={() => void publish()} leftIcon={submitting ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Send size={15} aria-hidden />}>
@@ -146,7 +200,7 @@ export function ConfessionComposerPage() {
 
           <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[10px] font-semibold text-ink-muted">
             <ShieldCheck size={13} className="shrink-0 text-success-deep" aria-hidden />
-            Confessions are moderated before appearing in the public feed.
+            Confessions may be reviewed to help keep the community safe.
           </p>
         </section>
       </main>

@@ -8,6 +8,7 @@ import type {
   ReportTargetType,
 } from "@/types/models";
 import { emptyReactions, type ConfessionCategory } from "@/types/models";
+import { getConfessionTheme } from "@/lib/confession-themes";
 import { hydrateLikes, POST_SELECT, type RawPost } from "@/services/postsService";
 
 /* ───────────── Reports ───────────── */
@@ -184,6 +185,7 @@ interface RawQueuedConfession {
   school_id: string | null;
   category: ConfessionCategory | "School Secret";
   content: string;
+  bg_style: string | null;
   created_at: string;
   published_at: string | null;
   moderation_status:
@@ -201,6 +203,7 @@ function mapQueued(row: RawQueuedConfession): Confession {
   return {
     id: row.id,
     content: row.content,
+    bgStyle: getConfessionTheme(row.bg_style).id,
     category: row.category === "School Secret" ? "School Gist" : row.category,
     schoolId: row.school_id,
     moderationStatus: row.moderation_status,
@@ -215,7 +218,7 @@ function mapQueued(row: RawQueuedConfession): Confession {
 export async function fetchGlobalPendingConfessions(): Promise<Confession[]> {
   const { data, error } = await supabase
     .from("confessions")
-    .select("id, school_id, category, content, created_at, published_at, moderation_status")
+    .select("id, school_id, category, content, created_at, published_at, moderation_status, bg_style")
     .in("moderation_status", ["pending", "PENDING_REVIEW", "ESCALATED", "HIDDEN_UNDER_REVIEW"])
     .order("created_at", { ascending: true })
     .returns<RawQueuedConfession[]>();

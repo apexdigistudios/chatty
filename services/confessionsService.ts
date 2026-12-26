@@ -1,4 +1,5 @@
 import { currentUserId, requireUserId, supabase } from "@/lib/supabase";
+import { DEFAULT_CONFESSION_THEME_ID, getConfessionTheme, type ConfessionThemeId } from "@/lib/confession-themes";
 import {
   emptyReactions,
   type Confession,
@@ -14,6 +15,7 @@ interface RawPublicConfession {
   school_crest_url?: string | null;
   category: ConfessionCategory | "School Secret";
   content: string;
+  bg_style?: string | null;
   created_at: string;
   published_at: string | null;
   moderation_status?: ModerationStatus;
@@ -87,7 +89,7 @@ async function fetchEngagement(ids: string[], includeCommentCounts = true): Prom
         console.warn("Could not load confession reactions.", result.error);
         if (isMissingTable(result.error.code)) reactionsTableAvailable = false;
       } else {
-      data = result.data ?? [];
+        data = result.data ?? [];
       }
     } catch (error) {
       console.warn("Could not load confession reactions.", error);
@@ -127,6 +129,7 @@ async function attachReactions(rows: RawPublicConfession[]): Promise<Confession[
   return rows.map((row) => ({
     id: row.id,
     content: row.content,
+    bgStyle: getConfessionTheme(row.bg_style).id,
     category: row.category === "School Secret" ? "School Gist" : row.category,
     schoolId: row.school_id,
     schoolName: row.school_name ?? null,
@@ -156,14 +159,14 @@ async function attachReactions(rows: RawPublicConfession[]): Promise<Confession[
 export async function fetchApprovedConfessions(limit = 15): Promise<Confession[]> {
   let { data, error } = await supabase
     .from("public_confessions")
-    .select("id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types")
+    .select("id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types, school_name, school_crest_url, bg_style")
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(limit)
     .returns<RawPublicConfession[]>();
   if (error?.code === "42703" || error?.code === "PGRST204") {
     const fallback = await supabase
       .from("public_confessions")
-      .select("id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types")
+      .select("id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types, school_name, school_crest_url")
       .order("published_at", { ascending: false, nullsFirst: false })
       .limit(limit)
       .returns<RawPublicConfession[]>();
@@ -177,13 +180,13 @@ export async function fetchApprovedConfessions(limit = 15): Promise<Confession[]
 export async function fetchApprovedConfession(id: string): Promise<Confession | null> {
   let { data, error } = await supabase
     .from("public_confessions")
-    .select("id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types")
+    .select("id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types, school_name, school_crest_url, bg_style")
     .eq("id", id)
     .maybeSingle<RawPublicConfession>();
   if (error?.code === "42703" || error?.code === "PGRST204") {
     const fallback = await supabase
       .from("public_confessions")
-      .select("id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types")
+      .select("id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types, school_name, school_crest_url")
       .eq("id", id)
       .maybeSingle<RawPublicConfession>();
     data = fallback.data;
@@ -207,6 +210,7 @@ export interface SubmitConfessionInput {
   content: string;
   category: ConfessionCategory;
   schoolId: string | null;
+  bgStyle?: ConfessionThemeId;
 }
 
 export async function submitConfession(input: SubmitConfessionInput): Promise<Confession> {
@@ -228,6 +232,7 @@ export async function submitConfession(input: SubmitConfessionInput): Promise<Co
       content: input.content.trim(),
       category: input.category,
       schoolId,
+      bgStyle: input.bgStyle ?? DEFAULT_CONFESSION_THEME_ID,
     }),
   });
   const result = await response.json() as {

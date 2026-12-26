@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { defaultAvatarUrl, shortNameOf } from "@/lib/media";
+import { getConfessionTheme } from "@/lib/confession-themes";
 import { isVideoUrl } from "@/lib/video";
 import { emptyReactions, type Confession, type Post, type PostPoll, type PublicProfile } from "@/types/models";
 
@@ -59,6 +60,7 @@ type PublicConfessionRow = {
   school_id: string | null;
   category: Confession["category"] | "School Secret";
   content: string;
+  bg_style?: string | null;
   created_at: string;
   published_at: string | null;
   comment_count?: number;
@@ -330,6 +332,7 @@ async function mapPublicConfessions(rows: PublicConfessionRow[]): Promise<Confes
   return rows.map((row) => ({
     id: row.id,
     content: row.content,
+    bgStyle: getConfessionTheme(row.bg_style).id,
     category: row.category === "School Secret" ? "School Gist" : row.category,
     schoolId: row.school_id,
     moderationStatus: "APPROVED",
@@ -532,7 +535,7 @@ export async function fetchPublicPost(id: string): Promise<Post | null> {
 
 export async function fetchPublicConfessions(limit = 15): Promise<Confession[]> {
   const client = publicSupabase();
-  const select = "id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types";
+  const select = "id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types, school_name, school_crest_url, bg_style";
   let { data, error } = await client
     .from("public_confessions")
     .select(select)
@@ -559,7 +562,7 @@ export async function fetchPublicConfession(id: string): Promise<Confession | nu
   const client = publicSupabase();
   let { data, error } = await client
     .from("public_confessions")
-    .select("id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types")
+    .select("id, school_id, category, content, created_at, published_at, seed_username, seed_full_name, seed_avatar_url, is_seed, media_urls, media_types, school_name, school_crest_url, bg_style")
     .eq("id", id)
     .maybeSingle<PublicConfessionRow>();
   if (error && (error.code === "42703" || error.code === "PGRST204")) {
