@@ -33,7 +33,7 @@ export function ConfessionCardFrame({
   const theme = getConfessionTheme(bgStyle);
   const exportMode = mode === "export";
   const fontSize = getConfessionFontSize(content);
-  const clampContent = content.length > 300;
+  const clampContent = content.length > 280;
   const schoolLabel = schoolName?.trim() || null;
   const badgeBorder = theme.textColor === "#ffffff"
     ? "rgba(255,255,255,.3)"
@@ -56,10 +56,12 @@ export function ConfessionCardFrame({
         ...(exportMode
           ? {
               position: "fixed" as const,
-              left: "-9999px",
-              top: 0,
-              zIndex: 0,
+              inset: 0,
+              zIndex: -1,
               pointerEvents: "none" as const,
+              opacity: 1,
+              transform: "scale(0.01)",
+              transformOrigin: "top left",
             }
           : {}),
       }}
@@ -70,7 +72,7 @@ export function ConfessionCardFrame({
           background: theme.background,
           color: theme.textColor,
           borderRadius: "6.3cqw",
-          padding: "7.407407cqw 5.925926cqw",
+          padding: "7.407407cqw",
           fontFamily: '"Nunito Variable", Nunito, sans-serif',
         }}
       >
@@ -97,6 +99,9 @@ export function ConfessionCardFrame({
             style={{
               fontSize: `${(fontSize / CONFESSION_CARD_EXPORT_WIDTH) * 100}cqw`,
               overflowWrap: "anywhere",
+              textAlign: "justify",
+              textAlignLast: "center",
+              textJustify: "inter-word",
               ...(clampContent
                 ? {
                     display: "-webkit-box",

@@ -88,8 +88,8 @@ export function getConfessionTheme(value: string | null | undefined): Confession
 }
 
 export function getConfessionFontSize(content: string): number {
-  if (content.length <= 90) return 56;
-  if (content.length <= 180) return 44;
-  if (content.length <= 300) return 36;
-  return 30;
+  if (content.length <= 90) return 76;
+  if (content.length <= 180) return 62;
+  if (content.length <= 280) return 50;
+  return 40;
 }

@@ -44,12 +44,15 @@ export function ConfessionShareCard({
 
     void (async () => {
       await document.fonts.ready;
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
       return toBlob(node, {
         pixelRatio: 1,
         width: CONFESSION_CARD_EXPORT_WIDTH,
         height: CONFESSION_CARD_EXPORT_HEIGHT,
         cacheBust: false,
+        style: { transform: "none" },
       });
     })().then((blob) => {
       if (!blob) throw new Error("Could not export the confession card.");
@@ -80,6 +83,29 @@ export function ConfessionShareCard({
       toast("The card is still being prepared.", "brand");
       return;
     }
+
+    const anchor = document.createElement("a");
+    if ("download" in anchor) {
+      let objectUrl: string | null = null;
+      try {
+        objectUrl = URL.createObjectURL(cardBlob);
+        anchor.href = objectUrl;
+        anchor.download = "gistme-confession.png";
+        anchor.style.display = "none";
+        document.body.appendChild(anchor);
+        anchor.click();
+      } catch (error) {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        console.error("Could not download confession card.", error);
+        toast("Could not download the card. Try sharing it instead.", "danger");
+        return;
+      } finally {
+        anchor.remove();
+      }
+      if (objectUrl) window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      return;
+    }
+
     const file = new File([cardBlob], "gistme-confession.png", { type: "image/png" });
     try {
       if (typeof navigator.share === "function" &&
@@ -88,12 +114,7 @@ export function ConfessionShareCard({
         await navigator.share({ files: [file], title: data.title });
         return;
       }
-      const objectUrl = URL.createObjectURL(cardBlob);
-      const anchor = document.createElement("a");
-      anchor.href = objectUrl;
-      anchor.download = `gistme-confession-${Date.now()}.png`;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      toast("Downloads are not supported on this device.", "danger");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       console.error("Could not download confession card.", error);
