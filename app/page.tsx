@@ -1,15 +1,23 @@
 import { HomePage } from "@/views/HomePage";
-import { fetchPublicConfessions, fetchPublicPosts } from "@/lib/publicContent.server";
+import { fetchHomePublicConfessions, fetchPublicPosts } from "@/lib/publicContent.server";
 
 export const dynamic = "force-dynamic";
+
+async function preloadHomeConfessions() {
+  try {
+    return await fetchHomePublicConfessions(15);
+  } catch (error) {
+    console.error("Could not preload public confessions for the home feed.", error);
+    return [];
+  }
+}
 
 export default async function HomeRoute() {
   const [postsResult, confessionsResult] = await Promise.allSettled([
     fetchPublicPosts({ limit: 10 }),
-    fetchPublicConfessions(15),
+    preloadHomeConfessions(),
   ]);
   if (postsResult.status === "rejected") console.error("Could not preload the public home feed.", postsResult.reason);
-  if (confessionsResult.status === "rejected") console.error("Could not preload public confessions for the home feed.", confessionsResult.reason);
 
   return (
     <HomePage

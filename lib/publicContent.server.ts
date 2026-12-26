@@ -62,7 +62,7 @@ type PublicConfessionRow = {
   content: string;
   bg_style?: string | null;
   created_at: string;
-  published_at: string | null;
+  published_at?: string | null;
   comment_count?: number;
   school_name?: string | null;
   school_crest_url?: string | null;
@@ -337,7 +337,7 @@ async function mapPublicConfessions(rows: PublicConfessionRow[]): Promise<Confes
     schoolId: row.school_id,
     moderationStatus: "APPROVED",
     createdAt: row.created_at,
-    publishedAt: row.published_at,
+    publishedAt: row.published_at ?? null,
     reactions: reactionCounts.get(row.id) ?? emptyReactions(),
     myReaction: null,
     commentCount: row.comment_count ?? commentCounts.get(row.id) ?? 0,
@@ -550,6 +550,31 @@ export async function fetchPublicConfessions(limit = 15): Promise<Confession[]> 
       .order("published_at", { ascending: false, nullsFirst: false })
       .limit(limit)
       .returns<PublicConfessionRow[]>();
+    data = fallback.data;
+    error = fallback.error;
+  }
+  if (error) throw new Error(error.message);
+
+  return mapPublicConfessions(data ?? []);
+}
+
+export async function fetchHomePublicConfessions(limit = 15): Promise<Confession[]> {
+  const client = publicSupabase();
+  let { data, error } = await client
+    .from("public_confessions")
+    .select("id, school_id, category, content, created_at, bg_style, school_name")
+    .order("created_at", { ascending: false })
+    .limit(limit)
+    .returns<Array<Pick<PublicConfessionRow, "id" | "school_id" | "category" | "content" | "created_at"> &
+      Partial<Pick<PublicConfessionRow, "bg_style" | "school_name">>>>();
+
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    const fallback = await client
+      .from("public_confessions")
+      .select("id, school_id, category, content, created_at")
+      .order("created_at", { ascending: false })
+      .limit(limit)
+      .returns<Array<Pick<PublicConfessionRow, "id" | "school_id" | "category" | "content" | "created_at">>>();
     data = fallback.data;
     error = fallback.error;
   }
