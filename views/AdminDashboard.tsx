@@ -56,7 +56,12 @@ import {
   addSeedProfileFollowers,
 } from "@/services/postsService";
 import { useGistStore } from "@/store/gistStore";
-import type { AdminSeedProfile } from "@/types/models";
+import {
+  CONFESSION_CATEGORIES,
+  confessionCategoryLabel,
+  type AdminSeedProfile,
+  type ConfessionCategory,
+} from "@/types/models";
 import {
   fetchAmbassadors,
   searchAmbassadorProfiles,
@@ -72,13 +77,6 @@ const TABS: Array<{ id: DashboardTab; label: string; icon: typeof ShieldCheck }>
   { id: "engagement", label: "Posts & confessions", icon: BarChart3 },
   { id: "ambassadors", label: "Ambassadors", icon: UserPlus },
   { id: "purge", label: "System clean-up", icon: Settings },
-];
-
-const CONFESSION_CATEGORIES = [
-  "Crush Confession",
-  "School Secret",
-  "Relationship Gist",
-  "Friendship Gist",
 ];
 
 function isSeedInput(value: unknown): value is {
@@ -748,8 +746,8 @@ export function AdminDashboard() {
                   </label>
                   {isConfession && (
                     <>
-                      <select value={category} onChange={(event) => setCategory(event.target.value)} className="h-9 rounded-lg border-2 border-line bg-card px-2 text-[10px] font-bold text-ink">
-                        {CONFESSION_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+                      <select value={category} onChange={(event) => setCategory(event.target.value as ConfessionCategory)} className="h-9 rounded-lg border-2 border-line bg-card px-2 text-[10px] font-bold text-ink">
+                        {CONFESSION_CATEGORIES.map((item) => <option key={item} value={item}>{confessionCategoryLabel(item)}</option>)}
                       </select>
                       <label className="inline-flex min-h-8 items-center gap-2 text-xs font-bold text-ink">
                         <input type="checkbox" checked={isAnonymous} onChange={(event) => setIsAnonymous(event.target.checked)} className="size-4 accent-violet-500" />

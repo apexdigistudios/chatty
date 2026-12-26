@@ -11,6 +11,7 @@ import { uploadPreparedAvatar } from "@/services/storageService";
 import { uploadFileToR2 } from "@/lib/r2Upload";
 import { cloudflareMediaUrl } from "@/lib/mediaUrl";
 import { findSchoolByName } from "@/services/schoolsService";
+import { isValidCustomUsername } from "@/lib/username";
 
 const PROFILE_SELECT = "id, username, school_id, avatar_url, bio, created_at";
 const IDENTITY_SELECT = `${PROFILE_SELECT}, full_name, class_form`;
@@ -19,7 +20,7 @@ const IDENTITY_COVER_SELECT = `${IDENTITY_SELECT}, cover_url`;
 const VERIFICATION_SELECT = ", is_verified, verified_title, verified_expires_at, is_admin, role";
 
 export function isValidUsername(username: string): boolean {
-  return username.trim().length > 0;
+  return isValidCustomUsername(username);
 }
 
 /** Step 10 profile identity columns are optional until migration-step10.sql runs. */
@@ -821,7 +822,7 @@ export async function fetchPopularProfiles(limit = 8): Promise<ProfileSearchHit[
 export interface SignUpInput {
   email: string;
   password: string;
-  username: string;
+  username?: string;
   schoolId?: string | null;
   schoolName?: string | null;
   schoolRegion?: string | null;
@@ -842,11 +843,9 @@ export interface SignUpResult {
  * nickname, SHS community, and preset or uploaded profile photo when a session is active.
  */
 export async function signUpWithEmail(input: SignUpInput): Promise<SignUpResult> {
-  const username = input.username;
-  if (!isValidUsername(username)) {
-    throw new Error("Enter a username.");
-  }
-  const fallbackAvatar = input.avatarUrl || defaultAvatarUrl(username);
+  const username = input.username?.trim() || null;
+  if (username && !isValidUsername(username)) throw new Error("Enter a valid username.");
+  const fallbackAvatar = input.avatarUrl || defaultAvatarUrl(username ?? "student");
   let schoolId = input.schoolId ?? null;
   let schoolName = input.schoolName?.trim() ?? "";
 
@@ -865,11 +864,13 @@ export async function signUpWithEmail(input: SignUpInput): Promise<SignUpResult>
     password: input.password,
     options: {
       data: {
-        username,
-        school_id: schoolId ?? "",
-        school_name: schoolName,
-        school_region: input.schoolRegion?.trim() || "",
-        school_type: input.schoolType ?? "public",
+        ...(username ? { username } : {}),
+        ...(username || schoolId || schoolName ? {
+          school_id: schoolId ?? "",
+          school_name: schoolName,
+          school_region: input.schoolRegion?.trim() || "",
+          school_type: input.schoolType ?? "public",
+        } : {}),
         avatar_url: fallbackAvatar,
       },
     },
@@ -893,7 +894,7 @@ export async function signUpWithEmail(input: SignUpInput): Promise<SignUpResult>
 
   const profile = await ensureProfile();
 
-  let finalAvatarUrl = fallbackAvatar;
+  let finalAvatarUrl = input.avatarUrl || profile.avatarUrl || fallbackAvatar;
   let avatarUploadError: string | undefined;
   if (input.avatarFile) {
     try {
@@ -905,11 +906,14 @@ export async function signUpWithEmail(input: SignUpInput): Promise<SignUpResult>
     }
   }
 
-  const updatedProfile = await updateMyProfile({
-    username,
-    schoolId: schoolId ?? profile.schoolId,
-    avatarUrl: finalAvatarUrl,
-  });
+  const profilePatch = {
+    ...(username ? { username } : {}),
+    ...(username || schoolId ? { schoolId: schoolId ?? profile.schoolId } : {}),
+    ...(input.avatarUrl || input.avatarFile ? { avatarUrl: finalAvatarUrl } : {}),
+  };
+  const updatedProfile = Object.keys(profilePatch).length > 0
+    ? await updateMyProfile(profilePatch)
+    : profile;
 
   return {
     accountId: data.user.id,

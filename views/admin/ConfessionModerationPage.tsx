@@ -26,6 +26,7 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { describeError, supabase } from "@/lib/supabase";
 import { celebrateSuccess } from "@/lib/celebrations";
 import { timeAgo } from "@/lib/time";
+import { confessionCategoryLabel } from "@/types/models";
 
 type ModerationStatus = "pending" | "approved" | "rejected";
 type DashboardTab = "pending" | "flagged" | "urgent" | "history";
@@ -506,7 +507,7 @@ function ConfessionReviewCard({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Badge tone={statusTone(confession.moderation_status)}>{formatLabel(confession.moderation_status)}</Badge>
-              <Badge tone="neutral">{confession.category}</Badge>
+              <Badge tone="neutral">{confessionCategoryLabel(confession.category)}</Badge>
               {confession.is_urgent_safeguarding && <Badge tone="danger"><ShieldAlert size={11} aria-hidden />Urgent safety</Badge>}
             </div>
             <div className="text-right text-[11px] font-semibold text-ink-muted">

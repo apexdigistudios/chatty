@@ -12,7 +12,7 @@ interface RawPublicConfession {
   school_id: string | null;
   school_name?: string | null;
   school_crest_url?: string | null;
-  category: ConfessionCategory;
+  category: ConfessionCategory | "School Secret";
   content: string;
   created_at: string;
   published_at: string | null;
@@ -55,32 +55,42 @@ const isMissingTable = (code: string | undefined): boolean => code === "PGRST205
 async function fetchEngagement(ids: string[], includeCommentCounts = true): Promise<Map<string, ConfessionEngagement>> {
   if (ids.length === 0) return new Map();
   const commentCounts = new Map<string, number>();
-  const [userId, commentsResult] = await Promise.all([
+  const [userResult, commentsResult] = await Promise.allSettled([
     currentUserId(),
     commentsTableAvailable && includeCommentCounts
       ? supabase.from("confession_comments").select("confession_id").in("confession_id", ids).returns<RawConfessionCommentCount[]>()
       : Promise.resolve(null),
   ]);
-  if (commentsResult?.error) {
-    if (!isMissingTable(commentsResult.error.code)) throw new Error(commentsResult.error.message);
-    commentsTableAvailable = false;
-  } else {
-    for (const comment of commentsResult?.data ?? []) {
+  const userId = userResult.status === "fulfilled" ? userResult.value : null;
+  if (userResult.status === "rejected") {
+    console.warn("Could not load the current user for confession engagement.", userResult.reason);
+  }
+  if (commentsResult.status === "fulfilled" && commentsResult.value?.error) {
+    console.warn("Could not load confession comment counts.", commentsResult.value.error);
+    if (isMissingTable(commentsResult.value.error.code)) commentsTableAvailable = false;
+  } else if (commentsResult.status === "rejected") {
+    console.warn("Could not load confession comment counts.", commentsResult.reason);
+  } else if (commentsResult.status === "fulfilled") {
+    for (const comment of commentsResult.value?.data ?? []) {
       commentCounts.set(comment.confession_id, (commentCounts.get(comment.confession_id) ?? 0) + 1);
     }
   }
   let data: RawReaction[] = [];
   if (reactionsTableAvailable) {
-    const result = await supabase
-      .from("confession_reactions")
-      .select("confession_id, user_id, kind")
-      .in("confession_id", ids)
-      .returns<RawReaction[]>();
-    if (result.error) {
-      if (!isMissingTable(result.error.code)) throw new Error(result.error.message);
-      reactionsTableAvailable = false;
-    } else {
+    try {
+      const result = await supabase
+        .from("confession_reactions")
+        .select("confession_id, user_id, kind")
+        .in("confession_id", ids)
+        .returns<RawReaction[]>();
+      if (result.error) {
+        console.warn("Could not load confession reactions.", result.error);
+        if (isMissingTable(result.error.code)) reactionsTableAvailable = false;
+      } else {
       data = result.data ?? [];
+      }
+    } catch (error) {
+      console.warn("Could not load confession reactions.", error);
     }
   }
 
@@ -117,7 +127,7 @@ async function attachReactions(rows: RawPublicConfession[]): Promise<Confession[
   return rows.map((row) => ({
     id: row.id,
     content: row.content,
-    category: row.category,
+    category: row.category === "School Secret" ? "School Gist" : row.category,
     schoolId: row.school_id,
     schoolName: row.school_name ?? null,
     schoolCrestUrl: row.school_crest_url ?? null,

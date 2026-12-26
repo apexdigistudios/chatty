@@ -37,6 +37,7 @@ import { useGistStore } from "@/store/gistStore";
 import { springs } from "@/theme/tokens";
 import { cn } from "@/utils/cn";
 import { findOrCreateSchool, normalizeSchoolName } from "@/lib/services/school-resolver";
+import { isCustomUsername } from "@/lib/username";
 import type { School } from "@/types/models";
 
 type AuthMode = "signup" | "signin";
@@ -119,7 +120,7 @@ function AuthWizardContent() {
   const { pathname } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
-  const { user, profile, setProfile, refreshProfile, loading: authLoading, isGlobalAdmin } = useAuth();
+  const { user, profile, setProfile, refreshProfile, loading: authLoading } = useAuth();
   const schools = useGistStore((state) => state.schools);
   const schoolsLoading = useGistStore((state) => state.schoolsLoading);
   const loadSchools = useGistStore((state) => state.loadSchools);
@@ -178,14 +179,11 @@ function AuthWizardContent() {
   const stepCount = mode === "signup" ? 3 : 1;
   const progress = mode === "signup" ? (step / stepCount) * 100 : 100;
   const stepOneValid = ageConfirmed && email.trim().includes("@") && password.length >= 6;
-  const hasSelectedSchool = Boolean(selectedSchoolId || customSchoolName);
   const stepTwoHasInvalidFields =
-    !hasSelectedSchool ||
     !isValidUsername(username) ||
+    !isCustomUsername(username, user?.email) ||
     nicknameStatus === "taken" ||
     nicknameStatus === "invalid";
-  const stepTwoValid =
-    !stepTwoHasInvalidFields && nicknameStatus === "available";
   const validationErrorVisible = hasAttemptedSubmit && mode === "signup" && (
     (step === 1 && !stepOneValid) || (step === 2 && stepTwoHasInvalidFields)
   );
@@ -223,12 +221,8 @@ function AuthWizardContent() {
 
   useEffect(() => {
     if (authLoading || !user || !profile) return;
-    const profileComplete = Boolean(
-      profile.schoolId &&
-      typeof profile.username === "string" &&
-      profile.username.trim()
-    );
-    if (!profileComplete && !isGlobalAdmin) {
+    const profileComplete = isCustomUsername(profile.username, user.email);
+    if (!profileComplete) {
       setMode("signup");
       setStep(2);
       setOauthOnboarding(true);
@@ -243,7 +237,6 @@ function AuthWizardContent() {
     navigate(returnTo, { replace: true });
   }, [
     authLoading,
-    isGlobalAdmin,
     navigate,
     profile,
     returnTo,
@@ -462,7 +455,11 @@ function AuthWizardContent() {
     setErrorMessage(null);
     try {
       await signInWithEmail(email, password);
-      posthog.capture("user_signed_in", { authentication_method: "email" });
+      try {
+        posthog.capture("user_signed_in", { authentication_method: "email" });
+      } catch (error) {
+        console.warn("Could not record sign-in analytics.", error);
+      }
       toast("Welcome back!", "success");
       navigate(returnTo, { replace: true });
     } catch (error) {
@@ -473,11 +470,7 @@ function AuthWizardContent() {
   };
 
   const handleJoin = async () => {
-    if (!hasSelectedSchool) {
-      setErrorMessage("Choose your school before joining.");
-      return;
-    }
-    if (!isValidUsername(username) || nicknameStatus !== "available") {
+    if (!isValidUsername(username) || !isCustomUsername(username, user?.email) || nicknameStatus !== "available") {
       setErrorMessage("Enter an available username.");
       return;
     }
@@ -485,7 +478,7 @@ function AuthWizardContent() {
     setErrorMessage(null);
     try {
       if (oauthOnboarding) {
-        if (!user) throw new Error("Please sign in with Google again to finish joining.");
+        if (!user) throw new Error("Please sign in again to finish setting up your username.");
         await ensureProfile();
         let schoolId = selectedSchoolId;
         if (customSchoolName && !schoolId) {
@@ -505,29 +498,18 @@ function AuthWizardContent() {
         });
         setProfile(updatedProfile);
         await refreshProfile();
-        posthog.capture("user_signed_up", { authentication_method: "google" });
+        try {
+          posthog.capture("user_signed_up", { authentication_method: "google" });
+        } catch (error) {
+          console.warn("Could not record signup analytics.", error);
+        }
         toast("Welcome to Gist me!", "success");
         setOauthOnboarding(false);
         navigate(returnTo, { replace: true });
         return;
       }
 
-      const result = await signUpWithEmail({
-        email,
-        password,
-        username,
-        schoolId: selectedSchoolId || null,
-        schoolName: customSchoolName || null,
-      });
-      if (result.profile) setProfile(result.profile);
-      if (result.hasSession) {
-        await refreshProfile();
-        posthog.capture("user_signed_up", { authentication_method: "email" });
-        toast("Welcome to Gist me!", "success");
-        navigate(returnTo, { replace: true });
-      } else {
-        setEmailConfirmPending(true);
-      }
+      throw new Error("Please finish signing up with email before setting your username.");
     } catch (error) {
       showError(error, "We couldn't finish your sign-up. Please try again.");
     } finally {
@@ -535,7 +517,7 @@ function AuthWizardContent() {
     }
   };
 
-  const continueFromStepOne = () => {
+  const continueFromStepOne = async () => {
     setHasAttemptedSubmit(true);
     if (!stepOneValid) {
       setErrorMessage(
@@ -549,17 +531,35 @@ function AuthWizardContent() {
     }
     setErrorMessage(null);
     setHasAttemptedSubmit(false);
-    setStep(2);
+    setBusy(true);
+    try {
+      const result = await signUpWithEmail({ email, password });
+      if (result.profile) setProfile(result.profile);
+      if (result.hasSession) {
+        await refreshProfile();
+        try {
+          posthog.capture("user_signed_up", { authentication_method: "email" });
+        } catch (error) {
+          console.warn("Could not record signup analytics.", error);
+        }
+        toast("Account created. Choose your username to continue.", "success");
+        navigate(`/onboarding?returnTo=${encodeURIComponent(returnTo)}`, { replace: true });
+      } else {
+        setEmailConfirmPending(true);
+        setStep(3);
+      }
+    } catch (error) {
+      showError(error, "We couldn't create your account. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const continueFromStepTwo = () => {
     setHasAttemptedSubmit(true);
-    if (!hasSelectedSchool) {
-      setErrorMessage("Choose your school badge before continuing.");
-      return;
-    }
     if (
       !isValidUsername(username) ||
+      !isCustomUsername(username, user?.email) ||
       nicknameStatus !== "available"
     ) {
       setErrorMessage("Enter an available username.");
@@ -764,6 +764,7 @@ function AuthWizardContent() {
                     type="button"
                     fullWidth
                     size="lg"
+                    loading={busy}
                     rightIcon={<ArrowRight size={18} aria-hidden />}
                     onClick={continueFromStepOne}
                   >
@@ -789,7 +790,7 @@ function AuthWizardContent() {
               className="mt-4"
             >
               <h1 className="text-center text-2xl font-black">Make it yours</h1>
-              <p className="mt-1 text-center text-sm text-ink-muted">Choose a username and school badge.</p>
+              <p className="mt-1 text-center text-sm text-ink-muted">Choose your custom username. Adding a school badge is optional.</p>
 
               <div className="mt-4 space-y-4 rounded-3xl border-2 border-line bg-card p-4 shadow-sm sm:p-5">
                 <label className="block">
@@ -818,7 +819,7 @@ function AuthWizardContent() {
 
                 <div>
                   <label htmlFor="signup-school-search" className="mb-1.5 block text-sm font-extrabold">
-                    Your school badge <span className="text-danger" aria-hidden>*</span>
+                    Your school badge <span className="font-medium text-ink-muted">(optional)</span>
                   </label>
                   {(selectedSchool || customSchoolName) && (
                     <div className="mb-2 flex min-h-12 items-center gap-3 rounded-xl border border-line bg-page p-2.5">
@@ -868,7 +869,6 @@ function AuthWizardContent() {
                           autoComplete="off"
                           placeholder="Search for your Senior High School"
                           className="min-w-0 flex-1 bg-transparent py-2 text-sm font-semibold text-ink outline-none placeholder:text-ink-muted"
-                          aria-required="true"
                           aria-describedby="school-search-help"
                         />
                       </span>

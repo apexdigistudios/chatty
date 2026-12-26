@@ -106,7 +106,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!userId) {
       if (identifiedUserId.current) {
-        posthog.reset();
+        try {
+          posthog.reset();
+        } catch (error) {
+          console.warn("Could not reset analytics identity.", error);
+        }
         identifiedUserId.current = null;
       }
       return;
@@ -115,17 +119,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (identifiedUserId.current === userId) return;
 
     if (identifiedUserId.current) {
-      posthog.reset();
+      try {
+        posthog.reset();
+      } catch (error) {
+        console.warn("Could not reset analytics identity.", error);
+      }
     }
 
     const user = session?.user;
-    posthog.identify(userId, {
-      ...(user?.email ? { email: user.email } : {}),
-      ...(typeof user?.user_metadata?.full_name === "string"
-        ? { name: user.user_metadata.full_name }
-        : {}),
-    });
-    identifiedUserId.current = userId;
+    try {
+      posthog.identify(userId, {
+        ...(user?.email ? { email: user.email } : {}),
+        ...(typeof user?.user_metadata?.full_name === "string"
+          ? { name: user.user_metadata.full_name }
+          : {}),
+      });
+      identifiedUserId.current = userId;
+    } catch (error) {
+      console.warn("Could not identify the user in analytics.", error);
+    }
   }, [session?.user, userId]);
 
   const refreshProfile = useCallback(async () => {

@@ -1,6 +1,6 @@
 import { requireUserId, supabase } from "@/lib/supabase";
 import { cloudflareMediaUrl, CLOUDFLARE_MEDIA_ORIGIN } from "@/lib/mediaUrl";
-import type { AdminSeedProfile } from "@/types/models";
+import { storedConfessionCategory, type AdminSeedProfile } from "@/types/models";
 
 interface RawSeedProfile {
   id: string;
@@ -150,7 +150,7 @@ export async function createSeedPost(input: {
     p_media: input.media.map((item) => ({ ...item, url: cloudflareMediaUrl(item.url) })),
     p_is_confession: input.isConfession,
     p_is_anonymous: input.isAnonymous,
-    p_category: input.category,
+    p_category: storedConfessionCategory(input.category),
   });
   if (error) throw new Error(error.message);
 }

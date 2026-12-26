@@ -182,18 +182,26 @@ export async function fetchSchoolModerationPosts(schoolId: string, limit = 50): 
 interface RawQueuedConfession {
   id: string;
   school_id: string | null;
-  category: ConfessionCategory;
+  category: ConfessionCategory | "School Secret";
   content: string;
   created_at: string;
   published_at: string | null;
-  moderation_status: "PENDING_REVIEW" | "APPROVED" | "REJECTED" | "ESCALATED" | "HIDDEN_UNDER_REVIEW";
+  moderation_status:
+    | "pending"
+    | "approved"
+    | "rejected"
+    | "PENDING_REVIEW"
+    | "APPROVED"
+    | "REJECTED"
+    | "ESCALATED"
+    | "HIDDEN_UNDER_REVIEW";
 }
 
 function mapQueued(row: RawQueuedConfession): Confession {
   return {
     id: row.id,
     content: row.content,
-    category: row.category,
+    category: row.category === "School Secret" ? "School Gist" : row.category,
     schoolId: row.school_id,
     moderationStatus: row.moderation_status,
     createdAt: row.created_at,
@@ -208,7 +216,7 @@ export async function fetchGlobalPendingConfessions(): Promise<Confession[]> {
   const { data, error } = await supabase
     .from("confessions")
     .select("id, school_id, category, content, created_at, published_at, moderation_status")
-    .eq("moderation_status", "PENDING_REVIEW")
+    .in("moderation_status", ["pending", "PENDING_REVIEW", "ESCALATED", "HIDDEN_UNDER_REVIEW"])
     .order("created_at", { ascending: true })
     .returns<RawQueuedConfession[]>();
   if (error) throw new Error(error.message);

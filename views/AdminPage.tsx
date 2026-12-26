@@ -23,6 +23,7 @@ import {
 } from "@/services/moderationService";
 import { useGistStore } from "@/store/gistStore";
 import type { Confession, Report } from "@/types/models";
+import { confessionCategoryLabel } from "@/types/models";
 
 /** Global admin console: anonymous confession approval queue + site-wide reports. */
 export function AdminPage() {
@@ -110,7 +111,7 @@ export function AdminPage() {
                 <Card key={confession.id}>
                   <CardBody className="py-4">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone="warning" className="px-2 py-0.5 text-[9px]">{confession.category}</Badge>
+                      <Badge tone="warning" className="px-2 py-0.5 text-[9px]">{confessionCategoryLabel(confession.category)}</Badge>
                       {school && (
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-ink-muted">
                           <SchoolBadge schoolId={school.id} crestUrl={school.crestUrl} name={school.name} size="xs" />{school.shortName}

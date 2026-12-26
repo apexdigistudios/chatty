@@ -52,7 +52,12 @@ export function syncOfflineData(force = false): Promise<void> {
   if (!force && Date.now() - lastSyncAt < SYNC_INTERVAL_MS) return Promise.resolve();
 
   syncInFlight = (async () => {
-    const userId = await currentUserId();
+    let userId: string | null = null;
+    try {
+      userId = await currentUserId();
+    } catch (error) {
+      console.warn("Could not determine the current user for offline sync.", error);
+    }
     const [feedResult, schoolsResult] = await Promise.allSettled([
       fetchFeed({ limit: SYNC_FEED_LIMIT, includeSpotlight: false }),
       fetchSchools(),

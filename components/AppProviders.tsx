@@ -21,6 +21,7 @@ import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { OnlinePresenceProvider } from "@/context/OnlinePresenceContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { isSupabaseConfigured } from "@/lib/supabase";
+import { isCustomUsername } from "@/lib/username";
 import { useGistStore } from "@/store/gistStore";
 import { SPOTLIGHT_SCROLL_DIRECTION_EVENT, useScrollDirection } from "@/hooks/useScrollDirection";
 
@@ -37,7 +38,7 @@ const FULLSCREEN_PATHS = new Set([
 function RoutedApp({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { loading, user, profile, isGlobalAdmin } = useAuth();
+  const { loading, user, profile } = useAuth();
   const isLegalPage = pathname === "/privacy" || pathname === "/terms";
   const isStandalonePanelRoute = pathname.startsWith("/admin") || pathname.startsWith("/vvip");
   const navigationHidden = useScrollDirection(pathname);
@@ -49,13 +50,17 @@ function RoutedApp({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isLegalPage || isStandalonePanelRoute || !isSupabaseConfigured || schoolsHasLoaded) return;
     if (pathname === "/schools") return;
-    void loadSchools();
+    void loadSchools().catch((error: unknown) => {
+      console.warn("Could not load school communities.", error);
+    });
   }, [isLegalPage, isStandalonePanelRoute, loadSchools, pathname, schoolsHasLoaded]);
 
   useEffect(() => {
     if (isLegalPage || isStandalonePanelRoute || !isSupabaseConfigured || loading || feedHasLoaded) return;
     if (pathname === "/" || pathname === "/trending" || pathname === "/spotlight") return;
-    void loadFeed();
+    void loadFeed().catch((error: unknown) => {
+      console.warn("Could not load the feed.", error);
+    });
   }, [feedHasLoaded, isLegalPage, isStandalonePanelRoute, loading, loadFeed, pathname]);
 
   useEffect(() => {
@@ -64,13 +69,13 @@ function RoutedApp({ children }: { children: React.ReactNode }) {
       router.replace("/auth?mode=signup&returnTo=%2F");
       return;
     }
-    const profileComplete = Boolean(
-      profile?.schoolId &&
-      typeof profile.username === "string" &&
-      profile.username.trim()
-    );
-    if (pathname === "/onboarding" && user && (profileComplete || isGlobalAdmin)) {
-      router.replace("/");
+    const profileComplete = isCustomUsername(profile?.username, user?.email);
+    if (pathname === "/onboarding" && user && profileComplete) {
+      const requestedReturnTo = new URLSearchParams(window.location.search).get("returnTo");
+      const returnTo = requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
+        ? requestedReturnTo
+        : "/";
+      router.replace(returnTo);
       return;
     }
     const isAuthRoute = ["/auth", "/login", "/register", "/onboarding"].includes(pathname);
@@ -78,14 +83,13 @@ function RoutedApp({ children }: { children: React.ReactNode }) {
       user &&
       profile &&
       !profileComplete &&
-      !isGlobalAdmin &&
       !isLegalPage &&
       !isAuthRoute
     ) {
       const returnTo = `${pathname}${window.location.search}`;
       router.replace(`/onboarding?returnTo=${encodeURIComponent(returnTo)}`);
     }
-  }, [isGlobalAdmin, isLegalPage, loading, pathname, profile, router, user]);
+  }, [isLegalPage, loading, pathname, profile, router, user]);
 
   useEffect(() => {
     const handleSpotlightScroll = (event: Event) => {

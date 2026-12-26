@@ -1,14 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { moderateConfessionText, type ConfessionModerationStatus } from "@/lib/moderation";
+import { CONFESSION_CATEGORIES, storedConfessionCategory } from "@/types/models";
 
 export const runtime = "nodejs";
-
-const CONFESSION_CATEGORIES = [
-  "Crush Confession",
-  "School Secret",
-  "Relationship Gist",
-  "Friendship Gist",
-] as const;
 
 interface ConfessionSubmissionRow {
   id: string;
@@ -76,13 +70,16 @@ export async function POST(request: Request): Promise<Response> {
       body.content.trim().length > 300 ||
       !("category" in body) ||
       typeof body.category !== "string" ||
-      !CONFESSION_CATEGORIES.includes(body.category as (typeof CONFESSION_CATEGORIES)[number]) ||
-      !("schoolId" in body) ||
-      !(body.schoolId === null || isUuid(body.schoolId))
+      (
+        !CONFESSION_CATEGORIES.some((category) => category === body.category) &&
+        body.category !== "School Secret"
+      ) ||
+      ("schoolId" in body && !(body.schoolId === null || isUuid(body.schoolId)))
     ) {
       return errorResponse("Your confession details are invalid.", 400);
     }
-    const schoolId = isUuid(body.schoolId) ? body.schoolId : null;
+    const schoolId = "schoolId" in body && isUuid(body.schoolId) ? body.schoolId : null;
+    const storedCategory = storedConfessionCategory(body.category);
 
     const { data: profile, error: profileError } = await serviceClient
       .from("profiles")
@@ -99,10 +96,7 @@ export async function POST(request: Request): Promise<Response> {
       .in("role", ["global_admin"]);
     if (rolesError) throw new Error("Could not verify your account permissions.");
     const isAdmin = profile.is_admin === true || Boolean(roles?.length);
-    if (!isAdmin && !schoolId) {
-      return errorResponse("Choose your school before submitting a confession.", 400);
-    }
-    if (!isAdmin && profile.school_id !== schoolId) {
+    if (!isAdmin && schoolId && profile.school_id !== schoolId) {
       return errorResponse("Confessions can only be submitted to your own school community.", 403);
     }
 
@@ -123,7 +117,7 @@ export async function POST(request: Request): Promise<Response> {
       const { data: confession, error: insertError } = await serviceClient.rpc("submit_confession_for_review", {
         p_author_id: authData.user.id,
         p_school_id: schoolId,
-        p_category: body.category,
+        p_category: storedCategory,
         p_content: body.content.trim(),
         p_publish_immediately: true,
       })
@@ -153,7 +147,7 @@ export async function POST(request: Request): Promise<Response> {
       .rpc("submit_confession_for_review", {
         p_author_id: authData.user.id,
         p_school_id: schoolId,
-        p_category: body.category,
+        p_category: storedCategory,
         p_content: body.content.trim(),
         p_publish_immediately: false,
       })

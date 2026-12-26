@@ -4,15 +4,13 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Copy, Download, MessageCircle, Share2 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { copyShareLink } from "@/lib/shareLinks";
-import { cloudflareMediaUrl } from "@/lib/mediaUrl";
 
 type CardTheme = "pink" | "purple" | "midnight" | "school";
 
 export interface ConfessionShareCardData {
   content: string;
   url: string;
-  schoolName: string;
-  schoolCrestUrl?: string | null;
+  schoolName?: string | null;
   title: string;
 }
 
@@ -56,17 +54,6 @@ function wrapText(context: CanvasRenderingContext2D, value: string, maxWidth: nu
   return lines.length > 0 ? lines : [""];
 }
 
-async function loadCrest(url: string): Promise<HTMLImageElement | null> {
-  if (!url) return null;
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
-    image.src = cloudflareMediaUrl(url);
-  });
-}
-
 async function createCardImage(data: ConfessionShareCardData, themeId: CardTheme): Promise<Blob> {
   const theme = THEMES.find((item) => item.id === themeId) ?? THEMES[0]!;
   const canvas = document.createElement("canvas");
@@ -97,27 +84,19 @@ async function createCardImage(data: ConfessionShareCardData, themeId: CardTheme
   context.font = "800 27px Arial, sans-serif";
   context.fillText("🤫  ANONYMOUS CONFESSION", 540, 160);
 
-  const crest = await loadCrest(data.schoolCrestUrl ?? "");
-  context.beginPath();
-  context.arc(540, 280, 54, 0, Math.PI * 2);
-  context.fillStyle = "#f4f4f5";
-  context.fill();
-  if (crest) {
-    context.save();
+  if (data.schoolName) {
     context.beginPath();
-    context.arc(540, 280, 48, 0, Math.PI * 2);
-    context.clip();
-    context.drawImage(crest, 492, 232, 96, 96);
-    context.restore();
-  } else {
+    context.arc(540, 280, 54, 0, Math.PI * 2);
+    context.fillStyle = "#f4f4f5";
+    context.fill();
     context.fillStyle = theme.end;
     context.font = "800 35px Arial, sans-serif";
     context.fillText(data.schoolName.slice(0, 3).toUpperCase(), 540, 280);
-  }
 
-  context.fillStyle = "#52525b";
-  context.font = "700 26px Arial, sans-serif";
-  context.fillText(data.schoolName, 540, 370, 800);
+    context.fillStyle = "#52525b";
+    context.font = "700 26px Arial, sans-serif";
+    context.fillText(data.schoolName, 540, 370, 800);
+  }
 
   const textTop = 460;
   const textHeight = 570;
@@ -261,10 +240,12 @@ export function ConfessionShareCard({
         <section aria-label="Confession card preview" className={`mx-auto flex aspect-4/5 w-full max-w-sm flex-col items-center justify-center rounded-3xl p-4 text-center shadow-xl sm:p-5 ${theme.className}`}>
           <div className="flex h-full w-full min-h-0 flex-col items-center rounded-2xl bg-white/95 p-4 text-zinc-900 sm:p-5">
             <span className="rounded-full bg-violet-100 px-3 py-1 text-[9px] font-black uppercase tracking-wider text-violet-800">🤫 Anonymous Confession</span>
-            {data.schoolCrestUrl
-              ? <img src={cloudflareMediaUrl(data.schoolCrestUrl)} alt="" className="mt-4 size-12 shrink-0 rounded-full border border-zinc-200 object-cover" crossOrigin="anonymous" />
-              : <span className="mt-4 flex size-12 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs font-black text-violet-800">{data.schoolName.slice(0, 3).toUpperCase()}</span>}
-            <p className="mt-2 max-w-full shrink-0 truncate text-[10px] font-bold text-zinc-500">{data.schoolName}</p>
+            {data.schoolName && (
+              <>
+                <span className="mt-4 flex size-12 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs font-black text-violet-800">{data.schoolName.slice(0, 3).toUpperCase()}</span>
+                <p className="mt-2 max-w-full shrink-0 truncate text-[10px] font-bold text-zinc-500">{data.schoolName}</p>
+              </>
+            )}
             <p style={{ fontSize: `clamp(0.75rem, ${previewFontSize}px, 1rem)`, display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 16 }} className="mt-4 min-h-0 w-full flex-1 overflow-hidden whitespace-pre-wrap wrap-break-word font-extrabold leading-snug">“{cardText}”</p>
             <p className="mt-2 shrink-0 pt-3 text-xs font-black text-violet-800">Gist me</p>
             <p className="mt-1 shrink-0 text-[9px] font-semibold text-zinc-500">Send an anonymous confession</p>

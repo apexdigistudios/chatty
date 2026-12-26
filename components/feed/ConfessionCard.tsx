@@ -17,13 +17,11 @@ import { useToast } from "@/components/ui/Toast";
 import { ReportMenu } from "@/components/feed/ReportMenu";
 import { AnimatedReaction } from "@/components/common/AnimatedReaction";
 import { Avatar } from "@/components/ui/Avatar";
-import { SafeImage } from "@/components/common/SafeImage";
 import { VerifiedBadge } from "@/components/profile/VerifiedBadge";
 import { copyShareLink, shareOrCopyLink, sharePreviewUrl } from "@/lib/shareLinks";
 import { formatCompactNumber } from "@/lib/utils";
-import { isVideoUrl } from "@/lib/video";
-import { cloudflareMediaUrl } from "@/lib/mediaUrl";
 import { shortNameOf } from "@/lib/media";
+import { confessionCategoryLabel } from "@/types/models";
 
 interface ReactionMeta {
   kind: ReactionKind;
@@ -43,7 +41,7 @@ export const REACTION_META: ReactionMeta[] = [
 
 const categoryTone: Record<ConfessionCategory, BadgeTone> = {
   "Crush Confession": "danger",
-  "School Secret": "warning",
+  "School Gist": "warning",
   "Relationship Gist": "accent",
   "Friendship Gist": "success",
 };
@@ -163,7 +161,7 @@ export function ConfessionCard({ confession: initialConfession, pending = false 
                 </>
               )}
               <Badge tone={categoryTone[confession.category]} className="px-2 py-0.5 text-[9px]">
-                {confession.category}
+                {confessionCategoryLabel(confession.category)}
               </Badge>
             </div>
           </div>
@@ -186,30 +184,6 @@ export function ConfessionCard({ confession: initialConfession, pending = false 
         <p className="mt-3.5 whitespace-pre-wrap wrap-break-word text-[15px] font-semibold leading-[1.65] text-ink-soft sm:text-base">
           {confession.content}
         </p>
-
-        {confession.mediaUrls && confession.mediaUrls.length > 0 && (
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {confession.mediaUrls.map((url, index) => (
-              <div key={`${confession.id}-media-${index}`} className="overflow-hidden rounded-2xl border-2 border-line bg-page">
-                {confession.mediaTypes?.[index] === "video" || isVideoUrl(url) ? (
-                  <video
-                    src={cloudflareMediaUrl(url)}
-                    crossOrigin="anonymous"
-                    controls
-                    controlsList="nodownload noremoteplayback"
-                    disablePictureInPicture
-                    playsInline
-                    preload="metadata"
-                    onContextMenu={(event) => event.preventDefault()}
-                    className="aspect-square size-full object-cover"
-                  />
-                ) : (
-                  <SafeImage src={url} alt={`Confession attachment ${index + 1}`} className="aspect-square size-full object-cover" loading="lazy" decoding="async" />
-                )}
-              </div>
-            ))}
-          </div>
-        )}
 
         {pending && (
           <div

@@ -1,4 +1,4 @@
-/* ───────────── Database enums (mirror schema.sql check constraints) ───────────── */
+/* ───────────── Database and application enums ───────────── */
 
 export type PostType = "public" | "confession";
 export type PostStatus = "active" | "flagged" | "removed";
@@ -19,16 +19,25 @@ export type SchoolType = "public" | "private" | "mission" | "technical";
 export type ReactionKind = "like" | "heart" | "fire" | "laugh" | "clap" | "surprised";
 export type ConfessionCategory =
   | "Crush Confession"
-  | "School Secret"
+  | "School Gist"
   | "Relationship Gist"
   | "Friendship Gist";
 
+/** "School Gist" is stored as the legacy database value "School Secret". */
 export const CONFESSION_CATEGORIES: ConfessionCategory[] = [
   "Crush Confession",
-  "School Secret",
+  "School Gist",
   "Relationship Gist",
   "Friendship Gist",
 ];
+
+export function confessionCategoryLabel(category: string): string {
+  return category === "School Secret" ? "School Gist" : category;
+}
+
+export function storedConfessionCategory(category: string): string {
+  return category === "School Gist" ? "School Secret" : category;
+}
 
 export const SCHOOL_TYPES: SchoolType[] = ["public", "private", "mission", "technical"];
 

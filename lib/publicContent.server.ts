@@ -57,7 +57,7 @@ type PublicPostRow = {
 type PublicConfessionRow = {
   id: string;
   school_id: string | null;
-  category: Confession["category"];
+  category: Confession["category"] | "School Secret";
   content: string;
   created_at: string;
   published_at: string | null;
@@ -297,26 +297,32 @@ async function mapPublicConfessions(rows: PublicConfessionRow[]): Promise<Confes
   if (rows.length === 0) return [];
   const client = publicSupabase();
   const ids = rows.map((row) => row.id);
-  const [comments, reactions] = await Promise.all([
-    rows.every((row) => row.comment_count !== undefined)
-      ? Promise.resolve({ data: [] as Array<{ confession_id: string }>, error: null })
-      : client.from("confession_comments").select("confession_id").in("confession_id", ids)
-          .returns<Array<{ confession_id: string }>>(),
-    client.from("confession_reactions").select("confession_id, kind").in("confession_id", ids)
-      .returns<Array<{ confession_id: string; kind: keyof ReturnType<typeof emptyReactions> }>>(),
-  ]);
-  if (comments.error && comments.error.code !== "42P01" && comments.error.code !== "PGRST205") {
-    throw new Error(comments.error.message);
+  let commentRows: Array<{ confession_id: string }> = [];
+  if (!rows.every((row) => row.comment_count !== undefined)) {
+    try {
+      const result = await client.from("confession_comments").select("confession_id").in("confession_id", ids)
+        .returns<Array<{ confession_id: string }>>();
+      if (result.error) console.warn("Could not load public confession comment counts.", result.error);
+      else commentRows = result.data ?? [];
+    } catch (error) {
+      console.warn("Could not load public confession comment counts.", error);
+    }
   }
-  if (reactions.error && reactions.error.code !== "42P01" && reactions.error.code !== "PGRST205") {
-    throw new Error(reactions.error.message);
+  let reactionRows: Array<{ confession_id: string; kind: keyof ReturnType<typeof emptyReactions> }> = [];
+  try {
+    const result = await client.from("confession_reactions").select("confession_id, kind").in("confession_id", ids)
+      .returns<Array<{ confession_id: string; kind: keyof ReturnType<typeof emptyReactions> }>>();
+    if (result.error) console.warn("Could not load public confession reactions.", result.error);
+    else reactionRows = result.data ?? [];
+  } catch (error) {
+    console.warn("Could not load public confession reactions.", error);
   }
   const commentCounts = new Map<string, number>();
-  for (const comment of comments.data ?? []) {
+  for (const comment of commentRows) {
     commentCounts.set(comment.confession_id, (commentCounts.get(comment.confession_id) ?? 0) + 1);
   }
   const reactionCounts = new Map<string, ReturnType<typeof emptyReactions>>();
-  for (const reaction of reactions.data ?? []) {
+  for (const reaction of reactionRows) {
     const counts = reactionCounts.get(reaction.confession_id) ?? emptyReactions();
     counts[reaction.kind] += 1;
     reactionCounts.set(reaction.confession_id, counts);
@@ -324,7 +330,7 @@ async function mapPublicConfessions(rows: PublicConfessionRow[]): Promise<Confes
   return rows.map((row) => ({
     id: row.id,
     content: row.content,
-    category: row.category,
+    category: row.category === "School Secret" ? "School Gist" : row.category,
     schoolId: row.school_id,
     moderationStatus: "APPROVED",
     createdAt: row.created_at,

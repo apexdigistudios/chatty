@@ -11,6 +11,7 @@ export function OfflineSyncListener() {
     let authInitialized = false;
     let syncRequested = false;
     let scheduledSync: number | null = null;
+    let active = true;
 
     const sync = () => {
       if (!authInitialized) {
@@ -26,13 +27,28 @@ export function OfflineSyncListener() {
         console.warn("Background offline sync failed.", error);
       });
     };
-
+    const schedulePendingSync = () => {
+      if (!active || !syncRequested || scheduledSync !== null) return;
+      scheduledSync = window.setTimeout(() => {
+        scheduledSync = null;
+        if (active) sync();
+      }, 0);
+    };
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "INITIAL_SESSION") return;
+      if (event !== "INITIAL_SESSION" && event !== "SIGNED_IN" && event !== "SIGNED_OUT") return;
       authInitialized = true;
-      if (syncRequested) {
-        scheduledSync = window.setTimeout(sync, 0);
-      }
+      schedulePendingSync();
+    });
+    void supabase.auth.getSession().then(({ error }) => {
+      if (!active) return;
+      if (error) console.warn("Could not initialize background sync auth state.", error);
+      authInitialized = true;
+      schedulePendingSync();
+    }).catch((error: unknown) => {
+      if (!active) return;
+      console.warn("Could not initialize background sync auth state.", error);
+      authInitialized = true;
+      schedulePendingSync();
     });
 
     sync();
@@ -42,6 +58,7 @@ export function OfflineSyncListener() {
     const intervalId = window.setInterval(sync, REFRESH_INTERVAL_MS);
 
     return () => {
+      active = false;
       window.removeEventListener("online", sync);
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", sync);
